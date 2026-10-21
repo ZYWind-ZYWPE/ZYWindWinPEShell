@@ -1,0 +1,56 @@
+[package]
+name = "zywboot"
+version = "1.0.0"
+edition = "2021"
+description = "竹影清风PE启动核心 - FirTeam"
+build = "build.rs"
+
+[[bin]]
+name = "ZYWBoot"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 2
+# codegen-units 控制并行代码生成单元数。iced 这个单体 crate 很大，
+# 16 个 CGU 同时跑 LLVM 会把 16GB 机器的内存吃穿（实测报
+# `rustc-LLVM ERROR: out of memory`，进程以 0xc0000409 退出），
+# 而 codegen-units=1 又会单线程编译巨型单元同样 OOM。
+# 4 是本机实测能稳定过、耗时也可接受（~2 分钟）的折中值。
+codegen-units = 4
+strip = true
+incremental = false
+panic = "unwind"
+
+[dependencies]
+# GUI：只启用 tiny-skia 软件渲染（WinPE 无 GPU 驱动也能跑），不启用 wgpu。
+# canvas 用来自绘矢量图标（24x24 viewBox 描边风格）。
+iced = { version = "0.13", default-features = false, features = [
+    "tiny-skia",
+    "tokio",
+    "canvas",
+    "advanced",
+    "image",        # 任务栏「真实程序图标」：image::Handle::from_rgba
+] }
+
+# 仅用于：CreateProcessW / GetLocalTime / 电池 / 音量 / 网络 / 输入法 / DPI
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",                      # CreateProcessW 需要这个 feature
+    "Win32_System_Threading",              # STARTUPINFOW / CREATE_NO_WINDOW / PROCESS_INFORMATION
+    "Win32_System_LibraryLoader",          # GetModuleFileNameW
+    "Win32_System_SystemInformation",      # GetLocalTime
+    "Win32_System_Power",                  # GetSystemPowerStatus
+    "Win32_Media_Audio",                   # waveOutGetVolume / waveOutSetVolume
+    "Win32_Networking_WinInet",            # InternetGetConnectedState
+    "Win32_UI_Input_KeyboardAndMouse",     # GetKeyboardLayout / GetKeyboardLayoutList
+    "Win32_System_Com",                    # CoCreateInstance（TSF 输入法激活）
+    "Win32_UI_Shell",                      # ShellExecuteW
+    "Win32_UI_WindowsAndMessaging",        # MessageBoxW / GetSystemMetrics / SetProcessDPIAware
+    "Win32_Storage_FileSystem",            # GetLogicalDrives / GetDriveTypeW / CreateFileW
+    "Win32_Graphics_Gdi",                  # GetDeviceCaps（DPI）
+    # ---- 硬件属性面板用 ----
+    "Win32_System_Registry",               # RegOpenKeyExW / RegQueryValueExW（CPU / 主板 / BIOS）
+    "Win32_System_Services",               # OpenSCManagerW / StartServiceW（PE 里拉起 WlanSvc）
+    "Win32_System_IO",                     # DeviceIoControl（物理磁盘容量 / 分区表 / 型号）
+    "Win32_System_Ioctl",                  # IOCTL_* / STORAGE_*（磁盘信息结构体）
+] }

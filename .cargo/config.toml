@@ -1,0 +1,4 @@
+﻿# 静态链接 MSVC CRT（/MT），让 ZYWBoot.exe 自包含，
+# PE 内即使没有 VC 运行库 / std-*.dll 也能直接启动。
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

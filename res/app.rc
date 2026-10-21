@@ -1,0 +1,37 @@
+#pragma code_page(65001)
+#include <windows.h>
+
+/* 清单：DPI 感知 + 管理员权限 */
+1 24 "app.manifest"
+
+/* 程序图标（竹影清风 LOGO） */
+IDI_ICON1 ICON "app.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     1,0,0,0
+PRODUCTVERSION  1,0,0,0
+FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0x0L
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName",      "FirTeam"
+            VALUE "FileDescription",  "竹影清风PE启动核心"
+            VALUE "FileVersion",      "1.0.0.0"
+            VALUE "InternalName",     "ZYWBoot"
+            VALUE "LegalCopyright",   "竹影清风制作  FirTeam出品"
+            VALUE "OriginalFilename", "ZYWBoot.exe"
+            VALUE "ProductName",      "竹影清风PE启动核心"
+            VALUE "ProductVersion",   "1.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END

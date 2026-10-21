@@ -1,0 +1,24 @@
+# 构建产物
+/target/
+**/*.pdb
+**/*.exp
+**/*.lib
+
+# 内嵌字体（微软雅黑子集，授权原因不入库；构建前自行放入，见 res/font/README.md）
+/res/font/*.ttf
+
+# 运行期日志与临时配置（PE 根 / exe 同目录生成）
+*.log
+ZYWCore_StartLog.txt
+/Boot.ini.bak
+/Desktop.ini.bak
+
+# 本地工具链与编辑器
+/.workbuddy/
+/.vscode/
+/.idea/
+*.swp
+Thumbs.db
+
+# 仓库根目录的临时截图（正式预览图在 docs/ui-preview.png）
+/界面预览.png
