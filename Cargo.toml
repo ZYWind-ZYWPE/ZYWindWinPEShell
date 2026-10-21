@@ -3,6 +3,8 @@ name = "zywboot"
 version = "1.0.0"
 edition = "2021"
 description = "竹影清风PE启动核心 - FirTeam"
+license = "MulanPSL-2.0"
+repository = "https://gitee.com/ZYWind-DragonSecurity/ZYWPE-ZYWPECore"
 build = "build.rs"
 
 [[bin]]

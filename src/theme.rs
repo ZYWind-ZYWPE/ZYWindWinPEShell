@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MulanPSL-2.0
+// Copyright (c) 2026 竹影清风 (FirTeam) <1192147891@qq.com>
 /******************************************************************************
  *  theme.rs - 配色与主题
  *  竹影清风PE启动核心 (ZYWBoot)   竹影清风制作  FirTeam出品

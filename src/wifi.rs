@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MulanPSL-2.0
+// Copyright (c) 2026 竹影清风 (FirTeam) <1192147891@qq.com>
 /******************************************************************************
  *  wifi.rs - 无线网络扫描 / 连接（自研，直接绑 wlanapi.dll）
  *  竹影清风PE启动核心 (ZYWBoot)   竹影清风制作  FirTeam出品

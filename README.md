@@ -6,6 +6,8 @@
 
 竹影清风出品 · FirTeam
 
+许可证：[木兰宽松许可证 第 2 版](LICENSE)（`MulanPSL-2.0`）· 语言：Rust / iced
+
 ---
 
 ## 目录
@@ -24,6 +26,7 @@
 - [已知限制](#已知限制)
 - [FAQ](#faq)
 - [声明](#声明)
+- [许可证](#许可证)
 
 ---
 
@@ -351,4 +354,18 @@ Windows 10 1903 起，枚举周围 WiFi 需要**位置权限**；系统位置服
 
 `res/font/` 下的两套字体为 Microsoft YaHei 的子集化产物，**不随本仓库分发**（`.gitignore` 已排除）。构建前请自行准备：使用正版 Windows 字体自行子集化，或替换为你拥有授权的字体（family 名改成 `ZYWUI` 即可，见 `res/font/README.md`）。字体版权归原作者所有。
 
-许可证暂未指定。如需转载或二次分发，请先联系作者。
+---
+
+## 许可证
+
+本项目采用 **木兰宽松许可证，第 2 版**（Mulan Permissive Software License, Version 2）。
+
+```
+SPDX-License-Identifier: MulanPSL-2.0
+Copyright (c) 2026 竹影清风 (FirTeam)
+```
+
+- 许可证全文见仓库根目录 [`LICENSE`](LICENSE)。中英文双语，两种文本具有同等法律效力，如有冲突以中文版为准。
+- 这是**宽松型**许可证（性质接近 Apache-2.0，不是 copyleft）：允许商用、闭源修改、随 PE 镜像打包分发，只需保留版权声明、许可证副本与变更说明。
+- 明确授予版权与专利许可；**不授予商标许可**（不得使用「竹影清风」「FirTeam」作为你自己产品的名称或标识）。
+- 覆盖范围仅限本仓库代码。`res/font/` 的字体不随仓库分发；`Boot.ini` / `Desktop.ini` 指向的第三方工具（PENetwork、Dism++、DiskGenius、EasyRC、驱动总裁、HPM 等）各自遵守其原有许可。
