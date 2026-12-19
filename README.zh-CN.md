@@ -8,6 +8,20 @@
 
 竹影清风制作 · FirTeam 出品 · 许可证：[Apache License 2.0](LICENSE)
 
+## 目录
+
+- [它能解决什么问题](#它能解决什么问题)
+- [功能](#功能)
+- [界面](#界面)
+- [外置接口](#外置接口)
+- [环境变量与日志](#环境变量与日志)
+- [源码结构](#源码结构)
+- [编译与测试](#编译与测试)
+- [部署到 WinPE](#部署到-winpe)
+- [已知限制](#已知限制)
+- [FAQ](#faq)
+- [声明 & 许可证](#声明--许可证)
+
 ---
 
 ## 它能解决什么问题
@@ -39,23 +53,13 @@ ZYWindWinPEShell 是一套**单文件、全自绘、配置外置**的替代方�
 
 ## 界面
 
-> 实机运行截图（2560×1600）。
-
-**启动加载界面**
-
-![启动加载界面](docs/screenshots/loading.png)
-
 **桌面与硬件面板**
 
-![桌面](docs/screenshots/desktop.png)
+![主界面预览](Main-Preview.png)
 
 **开始菜单**
 
-![开始菜单](docs/screenshots/start-menu.png)
-
-**主题面板**
-
-![主题面板](docs/screenshots/theme.png)
+![开始菜单预览](StartMenu-Preview.png)
 
 ---
 
@@ -179,7 +183,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 ├─ build_core.bat                 # 编译脚本：[x64|x86] [release|debug]
 ├─ pe_compat_check.bat            # PE 运行环境自检（DLL / 字体 / 架构）
 ├─ 发布版配置文件/                  # 发布版 Boot.ini + Desktop.ini
-├─ docs/screenshots/              # README 使用的真实界面截图
+├─ Main-Preview.png / StartMenu-Preview.png  # README 使用的真实界面截图
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf（不入库，见 res/font/README.md）
 └─ src/

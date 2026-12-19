@@ -8,6 +8,20 @@ Built on `iced 0.13` with `tiny-skia` software rendering: **no GPU driver, no VC
 
 By 竹影清风 (ZYWind) · FirTeam · License: [Apache License 2.0](LICENSE)
 
+## Contents
+
+- [What It Solves](#what-it-solves)
+- [Features](#features)
+- [Interface](#interface)
+- [External Interfaces](#external-interfaces)
+- [Environment Variables & Logs](#environment-variables--logs)
+- [Source Layout](#source-layout)
+- [Build & Test](#build--test)
+- [Deploying to WinPE](#deploying-to-winpe)
+- [Known Limitations](#known-limitations)
+- [FAQ](#faq)
+- [Notice & License](#notice--license)
+
 ---
 
 ## What It Solves
@@ -39,23 +53,13 @@ ZYWindWinPEShell is a **single-file, fully self-drawn, config-externalized** alt
 
 ## Interface
 
-> Real screenshots (2560×1600).
-
-**Boot loading screen**
-
-![Boot loading screen](docs/screenshots/loading.png)
-
 **Desktop & hardware panel**
 
-![Desktop](docs/screenshots/desktop.png)
+![Main preview](Main-Preview.png)
 
 **Start menu**
 
-![Start menu](docs/screenshots/start-menu.png)
-
-**Theme panel**
-
-![Theme panel](docs/screenshots/theme.png)
+![Start menu preview](StartMenu-Preview.png)
 
 ---
 
@@ -179,7 +183,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 ├─ build_core.bat                 # build helper: [x64|x86] [release|debug]
 ├─ pe_compat_check.bat            # PE runtime self-check (DLLs / fonts / arch)
 ├─ 发布版配置文件/                  # Boot.ini + Desktop.ini used by release builds
-├─ docs/screenshots/              # real UI screenshots used in this README
+├─ Main-Preview.png / StartMenu-Preview.png  # real UI screenshots used in this README
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf (NOT in repo, see res/font/README.md)
 └─ src/
