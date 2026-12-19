@@ -35,7 +35,8 @@ use windows_sys::Win32::System::Threading::{
     CreateProcessW, GetCurrentProcessId, PROCESS_INFORMATION, STARTUPINFOW, CREATE_NO_WINDOW,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyboardLayout, GetKeyboardLayoutList, HKL, KLF_SETFORPROCESS,
+    ActivateKeyboardLayout, GetKeyboardLayout, GetKeyboardLayoutList, HKL, KLF_ACTIVATE,
+    KLF_SETFORPROCESS, LoadKeyboardLayoutW,
 };
 use windows_sys::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, ReleaseDC, LOGPIXELSX};
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
@@ -44,7 +45,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     IsWindow, IsWindowVisible, SetForegroundWindow, ShowWindow, GetSystemMetrics, PostMessageW,
     WM_CLOSE, SetProcessDPIAware, SM_CXSCREEN, SM_CYSCREEN, SW_SHOWNORMAL, SW_RESTORE, SW_MINIMIZE,
     GetWindowLongPtrW, GetWindow, GetWindowRect, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
-    GetForegroundWindow, SendMessageTimeoutW, SMTO_ABORTIFHUNG,
+    GetForegroundWindow, SendMessageTimeoutW, SMTO_ABORTIFHUNG, GetCursorPos,
 };
 
 /* Win32 盘符类型常量（windows-sys 0.61 把它放在 Win32::System::WindowsProgramming，
@@ -334,9 +335,47 @@ pub fn run(line: &str) -> bool {
     ok
 }
 
+/* ============================ 关机 / 重启 ============================
+ * WinPE 里 **不能** 用 ExitWindowsEx / InitiateSystemShutdown：
+ *   · PE 的 winlogon 没有登录会话，ExitWindowsEx 直接失败（ERROR_ACCESS_DENIED）；
+ *   · 微软给 PE 的正规接口就是 wpeutil.exe shutdown / reboot，它自己处理
+ *     「卸载注册表 hive、落盘、调 NtShutdownSystem」这一串收尾。
+ * 非 PE（开发机上试功能）退回 shutdown.exe。两条都失败才返回 false 让界面弹窗，
+ * 绝不静默什么都不发生 —— 否则用户会以为按钮没做。 */
+pub fn power_off() -> bool {
+    if in_pe() {
+        let wpe = Path::new(&sys_dir()).join("wpeutil.exe");
+        if wpe.exists() && run_exe(&wpe, "shutdown") {
+            log("RUN ", "wpeutil shutdown");
+            return true;
+        }
+    }
+    let win = Path::new(&sys_dir()).join("shutdown.exe");
+    if win.exists() && run_exe(&win, "/s /f /t 0") {
+        log("RUN ", "shutdown.exe /s /f /t 0");
+        return true;
+    }
+    false
+}
+
+pub fn reboot() -> bool {
+    if in_pe() {
+        let wpe = Path::new(&sys_dir()).join("wpeutil.exe");
+        if wpe.exists() && run_exe(&wpe, "reboot") {
+            log("RUN ", "wpeutil reboot");
+            return true;
+        }
+    }
+    let win = Path::new(&sys_dir()).join("shutdown.exe");
+    if win.exists() && run_exe(&win, "/r /f /t 0") {
+        log("RUN ", "shutdown.exe /r /f /t 0");
+        return true;
+    }
+    false
+}
+
 /// 启动一个可执行文件 + 参数
-pub fn run_exe(exe: &Path, args: &str) -> bool {
-    if !exe.exists() {
+pub fn run_exe(exe: &Path, args: &str) -> bool {    if !exe.exists() {
         log("WARN", &format!("程序不存在: {}", exe.display()));
         return false;
     }
@@ -374,7 +413,63 @@ pub fn shell_open(target: &str, args: &str) -> bool {
     ok
 }
 
+/// 以管理员身份启动程序（ShellExecuteW "runas"）。
+/// WinPE 里外壳本身就是 SYSTEM，不会弹 UAC；普通系统上则会正常提权。
+/// ShellExecute 失败（返回 ≤32）时退回 CreateProcess，至少还能启动未提权实例。
+pub fn shell_run_as(target: &str, args: &str) -> bool {
+    if shell_exec("runas", target, args) {
+        return true;
+    }
+    log("WARN", &format!("runas 启动失败，改为直接启动：{}", target));
+    let line = if args.is_empty() {
+        format!("\"{}\"", target)
+    } else {
+        format!("\"{}\" {}", target, args)
+    };
+    create_process(&line)
+}
+
+/// ShellExecuteW 通用入口：verb 可为 "open" / "runas" / "explore" 等。
+pub fn shell_exec(verb: &str, target: &str, args: &str) -> bool {
+    let op = wide(verb);
+    let file = wide(target);
+    let params = wide(args);
+    let r = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            op.as_ptr(),
+            file.as_ptr(),
+            if args.is_empty() {
+                std::ptr::null()
+            } else {
+                params.as_ptr()
+            },
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    let ok = r as isize > 32;
+    if !ok {
+        log("WARN", &format!("ShellExecute({}) 失败: {} {}", verb, target, args));
+    }
+    ok
+}
+
+/// 当前鼠标位置，换算成窗口逻辑坐标（本外壳铺满桌面，屏幕坐标即窗口坐标）。
+/// 用于右键菜单贴着鼠标弹出；取不到时返回 None，由调用方用默认位置。
+pub fn cursor_logical() -> Option<(f32, f32)> {
+    let mut p = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+    let ok = unsafe { GetCursorPos(&mut p) };
+    if ok == 0 {
+        return None;
+    }
+    let scale = dpi() as f32 / 96.0;
+    let s = if scale > 0.0 { scale } else { 1.0 };
+    Some((p.x as f32 / s, p.y as f32 / s))
+}
+
 /// 重启本外壳（「刷新系统」）
+#[allow(dead_code)] // 现在没有界面入口调它（「刷新」改成了刷文件资源管理器），保留作重启外壳的兜底手段
 pub fn relaunch_self() {
     let exe = exe_path();
     log("INFO", "刷新系统：重启外壳");
@@ -510,10 +605,22 @@ pub fn now() -> (u16, u16, u16, u16, u16, u16, u16) {
 
 pub const WEEK: [&str; 7] = ["日", "一", "二", "三", "四", "五", "六"];
 
-/// "HH:MM" 形式，任务栏时钟用
+/// "HH:MM" 形式（日志等纯时间场合用；任务栏时钟走 clock_parts）
 pub fn clock_string() -> String {
     let (_, _, _, h, mi, _, _) = now();
     format!("{:02}:{:02}", h, mi)
+}
+
+/// 任务栏时钟的两行文本：("下午 10:16", "2026/12/7")
+/// 和 Win10 一致：12 小时制 + 上午/下午，日期**不补零**。
+pub fn clock_parts() -> (String, String) {
+    let (y, mo, d, h, mi, _, _) = now();
+    let ampm = if h < 12 { "上午" } else { "下午" };
+    let h12 = match h % 12 {
+        0 => 12,
+        v => v,
+    };
+    (format!("{} {}:{:02}", ampm, h12, mi), format!("{}/{}/{}", y, mo, d))
 }
 
 /// "MM-DD HH:MM" 形式（桌面/日志用）
@@ -523,33 +630,78 @@ pub fn datetime_string() -> String {
 }
 
 /* ============================ 电池 ============================ */
+/* GetSystemPowerStatus 一次给全部字段，所以「点击电池看详情」不需要额外 API：
+ *   ACLineStatus      0 = 电池供电，1 = 交流电，255 = 未知
+ *   BatteryFlag       1 充电中 / 2 电量低 / 4 电量严重不足 / 8 正在充电 / 128 无电池 / 255 未知
+ *   BatteryLifePercent 0..100，255 = 未知
+ *   BatteryLifeTime   剩余秒数，0xFFFFFFFF = 未知
+ *   BatteryFullLifeTime 充满还需秒数，0xFFFFFFFF = 未知 */
+#[derive(Debug, Clone, Copy)]
 pub struct Battery {
     pub present: bool,
     pub percent: u8,
+    /// 电量百分比是系统给的真值吗（false = 未知，界面别硬写 100%）
+    pub percent_known: bool,
+    /// 正在充电（BatteryFlag & 8）
     pub charging: bool,
+    /// 已接通交流电
+    pub ac: bool,
+    /// 剩余可用秒数（未知 = None）
+    pub life_time: Option<u32>,
+    /// 充满还需秒数（未知 = None）
+    pub full_time: Option<u32>,
+    /// 电量低 / 严重不足（BatteryFlag & 2 / & 4）
+    pub low: bool,
+    pub critical: bool,
+    /// 原始 BatteryFlag（255 = 未知，详情面板里要如实说明）
+    pub flag: u8,
+}
+
+impl Default for Battery {
+    fn default() -> Self {
+        Battery {
+            present: false,
+            percent: 100,
+            percent_known: false,
+            charging: false,
+            ac: false,
+            life_time: None,
+            full_time: None,
+            low: false,
+            critical: false,
+            flag: 255,
+        }
+    }
+}
+
+fn secs(v: u32) -> Option<u32> {
+    // 0xFFFFFFFF = 未知；0 也当作未知（Windows 在刚插拔电源时会给 0）
+    if v == 0 || v == u32::MAX {
+        None
+    } else {
+        Some(v)
+    }
 }
 
 pub fn battery() -> Battery {
     unsafe {
         let mut s: SYSTEM_POWER_STATUS = std::mem::zeroed();
         if GetSystemPowerStatus(&mut s) == 0 {
-            return Battery {
-                present: false,
-                percent: 100,
-                charging: false,
-            };
+            return Battery::default();
         }
         // BatteryFlag: 128 = 无电池；255 = 未知
         let present = s.BatteryFlag != 128 && s.BatteryFlag != 255;
-        let pct = if s.BatteryLifePercent == 255 {
-            100
-        } else {
-            s.BatteryLifePercent
-        };
         Battery {
             present,
-            percent: pct,
-            charging: s.ACLineStatus == 1,
+            percent: if s.BatteryLifePercent == 255 { 100 } else { s.BatteryLifePercent },
+            percent_known: s.BatteryLifePercent != 255,
+            charging: s.BatteryFlag & 8 != 0,
+            ac: s.ACLineStatus == 1,
+            life_time: secs(s.BatteryLifeTime),
+            full_time: secs(s.BatteryFullLifeTime),
+            low: s.BatteryFlag & 2 != 0,
+            critical: s.BatteryFlag & 4 != 0,
+            flag: s.BatteryFlag,
         }
     }
 }
@@ -1525,23 +1677,39 @@ pub fn ime_list() -> Vec<ImeItem> {
 ///      有些程序只在消息队列里处理这条消息，同步投递会被直接丢弃。
 unsafe fn post_lang_change_to_focus(hkl: HKL) -> bool {
     const WM_INPUTLANGCHANGEREQUEST: u32 = 0x0050;
+
+    // ★ 先确保这个布局在本会话里真的加载过。
+    //   构造出来的 HKL（如英语 04090409）若从未 LoadKeyboardLayout，
+    //   目标线程不认这个布局，WM_INPUTLANGCHANGEREQUEST 会被**静默丢弃** ——
+    //   表现就是「切到中文后再也切不回英语」，而日志还写着切换成功。
+    let klid = format!("{:08X}", hkl as usize as u32);
+    let wkl = wide(&klid);
+    LoadKeyboardLayoutW(wkl.as_ptr(), KLF_ACTIVATE);
+
     let mut hit = false;
+    let me = std::process::id();
 
     // 目标集合：① 记住的应用窗口（首选） ② 当前前台（若非同一个）
     let remembered = *LAST_APP_FG.lock().unwrap() as HWND;
     let fg = GetForegroundWindow();
     let mut targets: Vec<HWND> = Vec::new();
-    if !remembered.is_null() {
-        targets.push(remembered);
-    }
-    if !fg.is_null() && fg != remembered {
-        targets.push(fg);
-    }
-
-    for t in targets {
+    for t in [remembered, fg] {
         if t.is_null() || t == 0xFFFFusize as HWND {
             continue;
         }
+        if targets.contains(&t) || IsWindow(t) == 0 {
+            continue; // 窗口可能已被关闭，HWND 还会被系统复用
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(t, &mut pid);
+        if pid == me {
+            continue; // 发给自己毫无意义（用户点托盘时前台就是我们自己）
+        }
+        targets.push(t);
+    }
+    let had_target = !targets.is_empty();
+
+    for t in targets {
         let mut res: usize = 0;
         let r = SendMessageTimeoutW(
             t,
@@ -1549,7 +1717,7 @@ unsafe fn post_lang_change_to_focus(hkl: HKL) -> bool {
             1, // wParam = BOOL bSysCharSet
             hkl as LPARAM,
             SMTO_ABORTIFHUNG,
-            500,
+            300,
             &mut res,
         );
         if r != 0 {
@@ -1559,28 +1727,32 @@ unsafe fn post_lang_change_to_focus(hkl: HKL) -> bool {
         PostMessageW(t, WM_INPUTLANGCHANGEREQUEST, 1, hkl as LPARAM);
     }
 
-    // 兜底：广播给所有顶层窗口（超时短，防止被卡住的窗口拖死 UI）
-    SendMessageTimeoutW(
-        0xFFFF as usize as HWND, // HWND_BROADCAST
-        WM_INPUTLANGCHANGEREQUEST,
-        1,
-        hkl as LPARAM,
-        SMTO_ABORTIFHUNG,
-        200,
-        std::ptr::null_mut(),
-    );
+    // 兜底：没命中才广播。广播会敲一遍所有顶层窗口，卡住的窗口最多拖 120ms，
+    // 所以只在真正没送到的时候做，不要每次都跑。
+    if !hit {
+        SendMessageTimeoutW(
+            0xFFFF as usize as HWND, // HWND_BROADCAST
+            WM_INPUTLANGCHANGEREQUEST,
+            1,
+            hkl as LPARAM,
+            SMTO_ABORTIFHUNG,
+            120,
+            std::ptr::null_mut(),
+        );
+    }
 
     // 本进程也切一下，语言格立即跟着变
-    windows_sys::Win32::UI::Input::KeyboardAndMouse::ActivateKeyboardLayout(hkl, KLF_SETFORPROCESS);
+    ActivateKeyboardLayout(hkl, KLF_SETFORPROCESS);
 
-    hit
+    // 桌面上没有应用窗口可投递时不算失败：这条布局已经在本会话激活，
+    // 语言格该跟着变，新开的程序也会继承。只有「明明有目标却一个都没送到」
+    // 才算失败，这样语言格才不会显示切过去了、实际没切。
+    hit || !had_target
 }
 
-/// 老式 HKL 输入法切换（保留原 API 名，供别处调用）
-pub fn ime_select(hkl: HKL) {
-    unsafe {
-        post_lang_change_to_focus(hkl);
-    }
+/// 老式 HKL 输入法切换：返回是否至少投递成功一个目标窗口
+pub fn ime_select(hkl: HKL) -> bool {
+    unsafe { post_lang_change_to_focus(hkl) }
 }
 
 /// 取「某个语言 ID」当前可用的 HKL（用于 TSF 切换时先把语言切过去）。
@@ -1798,8 +1970,9 @@ fn tsf_activate_here(langid: u16, clsid: &GUID, profile: &GUID) -> Option<bool> 
 pub fn ime_select_item(it: &ImeItem) -> bool {
     let ok = match it.kind {
         ImeKind::Hkl(h) => {
-            ime_select(h);
-            true
+            // ★ 之前这里无条件 true，切换失败也报「成功」，
+            //   于是语言格显示切过去了、实际没切 —— 现在把真实结果传上来。
+            ime_select(h)
         }
         ImeKind::Tsf {
             langid,
@@ -1814,9 +1987,12 @@ pub fn ime_select_item(it: &ImeItem) -> bool {
             tsf_activate(langid, &clsid, &profile)
         }
     };
-    // 无论成功与否都记住选择：桌面状态下没有前台应用窗口，HKL 只能读到基础布局，
+    // 记住选择：桌面状态下没有前台应用窗口，HKL 只能读到基础布局，
     // 靠这份缓存才能把「搜狗」显示出来（见 ime_current 的 ③）。
-    *LAST_IME.lock().unwrap() = Some(it.name.clone());
+    // ★ 只在真的切成功时记：否则语言格会显示一个「已经切过去」的假象。
+    if ok {
+        *LAST_IME.lock().unwrap() = Some(it.name.clone());
+    }
     *IME_CACHE.lock().unwrap() = None; // 立刻重算，语言格马上变
     ok
 }
@@ -2037,9 +2213,92 @@ pub fn exe_path_of_pid(pid: u32) -> Option<String> {
     }
 }
 
+/* ==================== 刷新「文件资源管理器」 ====================
+ * 开始菜单那个「刷新」按钮以前是**重启整个外壳**（relaunch_self + exit），
+ * 它会闪一下、桌面重建、运行中的程序条目全丢。用户要的是「刷新文件资源管理器」，
+ * 也就是让 WinPE 的 Shell 核心（竹影清风PE文件资源管理器）重新枚举当前目录。
+ *
+ * 协议（对端源码 文件资源管理器\src\files.cpp 实测）：
+ *     case WM_KEYDOWN:  case VK_F5: LoadDir(w); InvalidateRect(h, NULL, FALSE); break;
+ * 它不检查 GetAsyncKeyState，也没有扫描码校验，所以 PostMessage 一条
+ * WM_KEYDOWN(VK_F5) 就能触发重载 —— 这正是用户按 F5 走的那条路。
+ *
+ * 已知边界：对端在 WM_KEYDOWN 开头有一句
+ *     if (GetFocus() == w->hEdit && wp != VK_RETURN && wp != VK_ESCAPE) break;
+ * 也就是说**焦点停在地址栏上时 F5 会被它自己吞掉**（对端刻意如此）。
+ * 这是对端行为，跨进程没法替它挪焦点，所以这里不硬绕。
+ */
+struct FmEnumCtx {
+    wins: Vec<(isize, u32)>,
+}
+
+extern "system" fn fm_enum_proc(hwnd: HWND, lparam: LPARAM) -> i32 {
+    unsafe {
+        let ctx = &mut *(lparam as *mut FmEnumCtx);
+        if IsWindowVisible(hwnd) == 0 {
+            return 1;
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        ctx.wins.push((hwnd as isize, pid));
+    }
+    1
+}
+
+/// 刷新所有已打开的「竹影清风PE文件资源管理器」窗口（逐个投 F5）。
+/// 返回刷新的窗口数；0 = 一个都没开。
+pub fn refresh_explorer() -> usize {
+    use windows_sys::Win32::Foundation::{LPARAM, WPARAM};
+    const WM_KEYDOWN: u32 = 0x0100;
+    const WM_KEYUP: u32 = 0x0101;
+    const VK_F5: u32 = 0x74; // VK_F5（不引 Input 模块，省得动 feature）
+
+    let mut ctx = FmEnumCtx { wins: Vec::new() };
+    unsafe {
+        EnumWindows(Some(fm_enum_proc), &mut ctx as *mut FmEnumCtx as LPARAM);
+    }
+    let me = unsafe { GetCurrentProcessId() };
+    let mut n = 0usize;
+    for (hwnd, pid) in ctx.wins {
+        if pid == me {
+            continue;
+        }
+        let is_fm = exe_path_of_pid(pid)
+            .map(|p| {
+                let name = p
+                    .rsplit(['\\', '/'])
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                name.contains("文件资源管理器") || name.contains("zywfilemanager")
+            })
+            .unwrap_or(false);
+        if !is_fm {
+            continue;
+        }
+        unsafe {
+            PostMessageW(
+                hwnd as HWND,
+                WM_KEYDOWN,
+                VK_F5 as WPARAM,
+                1 as LPARAM,
+            );
+            // lParam 按真实 WM_KEYUP 填：bit31=1(释放) | bit30=1(上一状态按下) | 重复次数 1
+            PostMessageW(
+                hwnd as HWND,
+                WM_KEYUP,
+                VK_F5 as WPARAM,
+                0xC000_0001u32 as i32 as isize as LPARAM,
+            );
+        }
+        n += 1;
+    }
+    log("INFO", &format!("刷新文件资源管理器：命中 {} 个窗口", n));
+    n
+}
+
 /// exe 全路径 → (宽, 高, RGBA 像素)
-pub fn app_icon_rgba(exe: &str) -> Option<(u32, u32, Vec<u8>)> {
-    use windows_sys::Win32::UI::Shell::ExtractIconExW;
+pub fn app_icon_rgba(exe: &str) -> Option<(u32, u32, Vec<u8>)> {    use windows_sys::Win32::UI::Shell::ExtractIconExW;
     use windows_sys::Win32::UI::WindowsAndMessaging::DestroyIcon;
     unsafe {
         let w = wide(exe);
@@ -2181,21 +2440,9 @@ unsafe fn hicon_to_rgba(hicon: *mut std::ffi::c_void) -> Option<(u32, u32, Vec<u
 }
 
 /* ============================ 输入法轮换 ============================ */
-
-/// 在已装输入法之间循环切换（托盘语言格点击）。
-/// 取当前 HKL 的下标 +1 取下一个；只有一个输入法就不动。
-pub fn ime_cycle() -> bool {
-    let list = ime_list();
-    if list.len() < 2 {
-        return false;
-    }
-    let cur = ime_current();
-    let idx = list.iter().position(|i| i.name == cur).unwrap_or(0);
-    let it = list[(idx + 1) % list.len()].clone();
-    let ok = ime_select_item(&it);
-    log("INFO", &format!("输入法切换为：{}", it.name));
-    ok
-}
+/* 原 ime_cycle()（托盘语言格「再点一下循环下一个」）已删除：
+ * 它被挂在托盘第二下的收起动作上，导致「开菜单再看看、关掉」就换了输入法。
+ * 切换只走两条路：点托盘 → 选菜单项；或在应用里按 Ctrl+Shift（系统自带）。 */
 
 /* ============================ 音量 ============================ */
 /// 取当前音量百分比；Core Audio 不可用（PE 精简 / 无声卡）时返回 None，

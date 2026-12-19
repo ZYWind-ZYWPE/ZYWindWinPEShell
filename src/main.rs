@@ -17,6 +17,9 @@ mod icons;
 mod layout;
 mod theme;
 mod sys;
+mod calendar;
+mod lunar_table;
+mod tool_list;
 mod tools;
 mod ui;
 mod wifi;
@@ -39,6 +42,7 @@ pub enum Phase {
 #[derive(Debug, Clone)]
 pub enum Message {
     Tick,            // 时钟 + 加载进度轮询
+    AnimTick,        // 左列悬停胶囊动画帧
     StartToggle,     // 开始菜单开/关
     CloseMenus,      // 点空白关闭菜单
     ThemeMenuToggle, // 主题菜单开/关
@@ -46,9 +50,16 @@ pub enum Message {
     TrayVolume,      // 托盘音量点击 → 展开音量浮层
     TrayNetwork,     // 托盘网络点击 → 开/关网络浮层（真实状态 + 操作）
     TrayLang,        // 托盘语言点击 → 切换输入法 / 展开输入法列表
+    TrayBattery,     // 托盘电池图标点击 → 展开电池详情浮层
+    TrayClock,       // 托盘时钟点击 → 展开日历浮层
+    CalPrev,         // 日历：上个月
+    CalNext,         // 日历：下个月
+    CalToday,        // 日历：回到本月（点月份标题）
     TrayWinClose(usize), // 右键菜单「关闭程序」→ 关闭该程序（发 WM_CLOSE）
-    WinMenu(usize),      // 任务栏程序图标右键 → 弹出操作菜单（最小化 / 关闭）
-    WinMin(usize),       // 右键菜单「最小化 / 还原」→ toggle_window
+    WinMenu(usize),      // 任务栏程序图标右键 → 弹出操作菜单（只有「关闭程序」）
+    BarMenu,             // 任务栏空白处右键 → 弹出系统工具菜单
+    BarTaskMgr,          // 任务栏右键菜单：任务管理器
+    BarCmd,              // 任务栏右键菜单：命令提示符（管理员）
     NetOpenManager,  // 网络浮层：打开网络管理（PENetwork）
     NetReinit,       // 网络浮层：重新初始化网络（wpeutil InitializeNetwork）
     /* ---- 自研 WiFi（wlanapi）：扫描 → 选网 → 输密码 → 连接 ---- */
@@ -63,6 +74,12 @@ pub enum Message {
     ToggleMute,      // 音量浮层：静音 / 取消静音
     ImeSelect(usize),// 输入法浮层：选中第 N 个输入法
     TaskbarWin(usize),   // 点击任务栏上的运行中程序（索引 → sys::WindowItem）
+    RailHover(usize),   // 开始菜单左列：鼠标移入图标按钮 → 显示名称气泡
+    RailLeave(usize),    // 开始菜单左列：鼠标离开第 i 个图标按钮 → 胶囊收起
+    ToolCatHover(usize), // 开始菜单：鼠标移入分类 → 右侧立即展开该类工具
+    ToolCatPick(usize),  // 开始菜单：点击分类（与悬停同一行为，键盘/触屏也能用）
+    ToolAreaLeave,       // 开始菜单：鼠标离开分类+工具区 → 收起右侧工具列
+    LaunchTool(usize, usize), // 开始菜单工具列：启动「分类, 该类内序号」
     ImeMenuToggle,   // 输入法列表浮层开/关
     PopupClose,
     Launch(Action),  // 启动某个动作（桌面/任务栏/开始菜单共用）
@@ -91,7 +108,10 @@ pub struct App {
     /// 表现就是「点了半天选不中」。现在绘制与点击共用这一份快照。
     pub ime_items: Vec<sys::ImeItem>,
     pub popup: Option<String>,
+    /// 任务栏时钟上行：「下午 10:16」
     pub clock: String,
+    /// 任务栏时钟下行：「2026/12/7」
+    pub clock_day: String,
     pub boot_rx: Option<Receiver<BootMsg>>,
     /// 客户区尺寸（iced 上报的逻辑像素，已按 DPI 折算），resize 时更新
     pub view_px: (u32, u32),
@@ -103,6 +123,32 @@ pub struct App {
     pub hw: crate::hw::HwInfo,
     /// 桌面图标（外置 Desktop.ini 驱动，启动时读一次）
     pub desktop: Vec<tools::DesktopItem>,
+    /// 开始菜单工具列：工具分类（启动时通过工具箱 export: 接口后台读取一次）。
+    /// 「全部」这一类在加载时就被剔掉（它只是所有分类的合集，展开后等于把
+    /// 46 个工具再列一遍）。
+    pub tool_groups: Vec<tool_list::ToolGroup>,
+    /// 当前展开的分类下标；None = 只显示分类列，鼠标离开后回到这个状态
+    pub tool_cat: Option<usize>,
+    /// 左列图标轨道上当前悬停的按钮（None = 不显示名称气泡）
+    pub rail_hover: Option<usize>,
+    /// 左列悬停胶囊展开动画：当前/上次动画的按钮下标
+    pub rail_anim_idx: Option<usize>,
+    /// 展开进度 0.0（收起）→ 1.0（完全展开）
+    pub rail_anim_p: f32,
+    /// 上一次动画帧时间（计算 dt，全局动画时钟）
+    pub rail_anim_last: Option<std::time::Instant>,
+    /// 开始菜单整体滑出/收回进度 0.0（收起）→ 1.0（完全打开）
+    pub start_anim_p: f32,
+    /// 右侧二级菜单（工具列）滑入/滑出进度
+    pub tool_anim_p: f32,
+    /// 当前二级菜单动画对应的分类（收起动画期间保留，归零后才清空）
+    pub tool_anim_cat: Option<usize>,
+    /// Logo 呼吸动画累计时间（秒）
+    pub logo_t: f32,
+    pub tool_total: usize,
+    pub tool_list_rx: Option<Receiver<Result<tool_list::ToolList, String>>>,
+    pub tool_list_loading: bool,
+    pub tool_list_status: String,
     /// 任务栏「运行中程序」列表（每次 Tick 刷新 EnumWindows）
     pub wins: Vec<sys::WindowItem>,
     /// 每个运行中程序的**真实 exe 图标**（None = 该程序没图标 → 界面回退到自绘
@@ -113,8 +159,16 @@ pub struct App {
     /// 音量滑块是否展开（托盘音量格左键）
     pub vol_popup: bool,
     pub net_popup: bool,
+    /// 电池详情浮层（托盘电池图标左键）
+    pub bat_popup: bool,
+    /// 日历浮层（托盘时钟左键）
+    pub cal_open: bool,
+    /// 日历当前显示的年月（None = 跟随今天）
+    pub cal_ym: Option<(i32, u32)>,
     /// 运行程序右键菜单（Some(索引) = 菜单开着，指向任务栏程序图标）
     pub win_menu: Option<usize>,
+    /// 任务栏右键菜单的弹出锚点（窗口逻辑坐标，鼠标位置）；None = 不显示。
+    pub bar_menu: Option<(f32, f32)>,
     /* ---- 自研 WiFi 状态 ---- */
     /// WiFi 消息通道（后台扫描/连接线程 → UI）
     pub wifi_tx: Sender<wifi::WifiMsg>,
@@ -154,7 +208,7 @@ impl Default for App {
         let cfg = tools::boot_config();
         // 只读一次音量：Core Audio 首次要 CoCreateInstance，没必要跑两遍
         let vol = sys::volume().unwrap_or((70, false));
-        App {
+        let mut app = App {
             phase: Phase::Boot,
             accent: if cfg.random_color { random_accent() } else { 0 },
             boot_progress: 0.0,
@@ -175,18 +229,37 @@ impl Default for App {
             ime_open: false,
             ime_items: Vec::new(),
             popup: None,
-            clock: sys::clock_string(),
+            clock: sys::clock_parts().0,
+            clock_day: sys::clock_parts().1,
             boot_rx: Some(rx),
             view_px: (theme::FALLBACK_W as u32, theme::FALLBACK_H as u32),
             scale: 1.0,
             hw: crate::hw::HwInfo::default(),
             desktop: tools::load_desktop_items(),
+            tool_groups: Vec::new(),
+            tool_cat: None,
+            rail_hover: None,
+            rail_anim_idx: None,
+            rail_anim_p: 0.0,
+            rail_anim_last: None,
+            start_anim_p: 0.0,
+            tool_anim_p: 0.0,
+            tool_anim_cat: None,
+            logo_t: 0.0,
+            tool_total: 0,
+            tool_list_rx: None,
+            tool_list_loading: false,
+            tool_list_status: "启动时自动读取".into(),
             wins: Vec::new(),
             win_icons: Vec::new(),
             win_icons_pid: Vec::new(),
             vol_popup: false,
             net_popup: false,
+            bat_popup: false,
+            cal_open: false,
+            cal_ym: None,
             win_menu: None,
+            bar_menu: None,
             wifi_tx: wtx,
             wifi_rx: Some(wrx),
             wifi_list: Vec::new(),
@@ -203,7 +276,10 @@ impl Default for App {
             volume_pct: vol.0,
             tick_seq: 0,
             net_ok: sys::net_connected(),
-        }
+        };
+        // 启动时只读取一次；导出与图标提取全部在后台完成。
+        refresh_tool_list(&mut app);
+        app
     }
 }
 
@@ -219,9 +295,18 @@ impl App {
     pub fn px(&self, v: f32) -> f32 {
         v * self.scale
     }
-    /// 当前任务栏高度（固定，不随分辨率缩放；仅右上角面板按分辨率缩放）
+    /// 当前任务栏高度：**按逻辑屏高实时算**（不是常量）。
+    /// 逻辑像素已由 iced 折算掉 DPI，所以 4K@200%（1080 逻辑高）仍是 40px，
+    /// 4K@100%（2160 逻辑高）自动放到 64px —— 高分屏上不再细得像一条线。
+    /// 每次调用都按当前 view_size 重算，窗口 resize 后布局与图标层同帧就跟上。
     pub fn bar_h(&self) -> f32 {
-        theme::BAR_H
+        let (_, vh) = self.view_size();
+        theme::bar_h_for(vh)
+    }
+
+    /// 任务栏整体几何（高度 + 全部派生尺寸）。布局与图标层必须共用这一份。
+    pub fn bar_m(&self) -> theme::BarMetrics {
+        theme::BarMetrics::new(self.view_size().1)
     }
 
     /// 刷新任务栏程序的真实图标。
@@ -290,10 +375,59 @@ fn fit_scale(vw: f32, vh: f32) -> f32 {
 
 /* ============================ 更新 ============================ */
 fn update(app: &mut App, msg: Message) -> Task<Message> {
-    match msg {
+    let task = match msg {
         Message::Tick => {
-            app.clock = sys::clock_string();
+            let (c1, c2) = sys::clock_parts();
+            app.clock = c1;
+            app.clock_day = c2;
             app.tick_seq = app.tick_seq.wrapping_add(1);
+
+            // 工具箱 export: 在后台线程执行；这里只接收结果，绝不让 UI 等进程。
+            let tool_result = match app.tool_list_rx.as_ref() {
+                Some(rx) => match rx.try_recv() {
+                    Ok(result) => Some(result),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => None,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        Some(Err("工具列表读取线程意外中断".into()))
+                    }
+                },
+                None => None,
+            };
+            if let Some(result) = tool_result {
+                app.tool_list_rx = None;
+                app.tool_list_loading = false;
+                match result {
+                    Ok(list) => {
+                        let n = list.total;
+                        app.tool_total = n;
+                        app.tool_cat = None;
+                        // ★ 去掉「全部」分类：它是所有分类的合集，展开后跟右侧
+                        //   工具列里再列一遍 46 个工具没区别，用户明确要求删掉。
+                        //   只在确实还有别的分类时才剔，避免极端情况（导出的清单
+                        //   里只有「全部」一类）把整个列表清空。
+                        let mut groups = list.groups;
+                        if groups.len() > 1 {
+                            groups.retain(|g| g.name.trim() != "全部");
+                        }
+                        app.tool_groups = groups;
+                        app.tool_list_status = if n == 0 {
+                            "未扫描到工具".into()
+                        } else {
+                            format!("共 {} 个工具", n)
+                        };
+                        sys::log("INFO", &format!("开始菜单已加载 {} 个工具", n));
+                    }
+                    Err(e) => {
+                        sys::log("WARN", &format!("开始菜单工具列表读取失败：{}", e));
+                        app.tool_list_status = if app.tool_groups.is_empty() {
+                            e
+                        } else {
+                            format!("刷新失败，保留上次 {} 个工具", app.tool_total)
+                        };
+                    }
+                }
+            }
+
             if let Some(rx) = &app.boot_rx {
                 while let Ok(m) = rx.try_recv() {
                     match m {
@@ -396,22 +530,85 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
         }
         Message::StartToggle => {
             app.start_open = !app.start_open;
+            app.rail_hover = None;
+            app.rail_anim_idx = None;
+            app.rail_anim_p = 0.0;
             if app.start_open {
                 app.theme_menu_open = false;
                 app.ime_open = false;
                 app.vol_popup = false;
                 app.net_popup = false;
+                app.bat_popup = false;
+                app.cal_open = false;
                 app.win_menu = None;
             }
             Task::none()
         }
         Message::CloseMenus => {
             app.start_open = false;
+            app.rail_hover = None;
+            app.rail_anim_idx = None;
+            app.rail_anim_p = 0.0;
             app.theme_menu_open = false;
             app.ime_open = false;
             app.vol_popup = false;
             app.net_popup = false;
+            app.bat_popup = false;
+            app.cal_open = false;
             app.win_menu = None;
+            app.bar_menu = None;
+            Task::none()
+        }
+        Message::TrayBattery => {
+            // 电池图标左键：开/关详情浮层（电量、剩余时间、是否充电全在这里看）
+            app.bat_popup = !app.bat_popup;
+            if app.bat_popup {
+                app.start_open = false;
+                app.theme_menu_open = false;
+                app.ime_open = false;
+                app.vol_popup = false;
+                app.net_popup = false;
+                app.cal_open = false;
+                app.win_menu = None;
+                app.bar_menu = None;
+            }
+            Task::none()
+        }
+        Message::TrayClock => {
+            // 时钟格左键：开/关日历；每次打开都回到「本月」
+            app.cal_open = !app.cal_open;
+            if app.cal_open {
+                app.cal_ym = None;
+                app.start_open = false;
+                app.theme_menu_open = false;
+                app.ime_open = false;
+                app.vol_popup = false;
+                app.net_popup = false;
+                app.bat_popup = false;
+                app.win_menu = None;
+                app.bar_menu = None;
+                // 打开时刷一次，避免时钟停在上一分钟
+                let (c1, c2) = sys::clock_parts();
+                app.clock = c1;
+                app.clock_day = c2;
+            }
+            Task::none()
+        }
+        Message::CalPrev => {
+            let (ty, tm, _, _, _, _, _) = sys::now();
+            let cur = app.cal_ym.unwrap_or((ty as i32, tm as u32));
+            app.cal_ym = Some(crate::calendar::shift_month(cur.0, cur.1, -1));
+            Task::none()
+        }
+        Message::CalNext => {
+            let (ty, tm, _, _, _, _, _) = sys::now();
+            let cur = app.cal_ym.unwrap_or((ty as i32, tm as u32));
+            app.cal_ym = Some(crate::calendar::shift_month(cur.0, cur.1, 1));
+            Task::none()
+        }
+        Message::CalToday => {
+            // 点月份标题 → 回到本月（None 即跟随今天）
+            app.cal_ym = None;
             Task::none()
         }
         Message::ThemeMenuToggle => {
@@ -420,6 +617,8 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
                 app.start_open = false;
                 app.ime_open = false;
                 app.net_popup = false;
+                app.bat_popup = false;
+                app.cal_open = false;
                 app.win_menu = None;
             }
             Task::none()
@@ -436,6 +635,8 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             if app.vol_popup {
                 app.ime_open = false;
                 app.net_popup = false;
+                app.bat_popup = false;
+                app.cal_open = false;
                 app.win_menu = None;
             }
             Task::none()
@@ -446,6 +647,8 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             if app.net_popup {
                 app.vol_popup = false;
                 app.ime_open = false;
+                app.bat_popup = false;
+                app.cal_open = false;
                 app.win_menu = None;
                 // 首次打开自动扫描一次 WiFi
                 if app.wifi_list.is_empty() && !app.wifi_scanning && app.wifi_busy.is_none() {
@@ -540,9 +743,51 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
         }
         Message::TrayWinClose(i) => {
             // 右键菜单「关闭程序」：温和关闭该程序（WM_CLOSE，走程序自己的退出流程）
-            app.win_menu = None;            if let Some(w) = app.wins.get(i).cloned() {
+            app.win_menu = None;
+            if let Some(w) = app.wins.get(i).cloned() {
                 sys::close_window(w.hwnd);
                 sys::log("INFO", &format!("关闭程序：{}", w.title));
+            }
+            Task::none()
+        }
+        Message::BarMenu => {
+            // 任务栏空白处右键：再按一次收起；否则在鼠标处弹出。
+            if app.bar_menu.is_some() {
+                app.bar_menu = None;
+            } else {
+                app.start_open = false;
+                app.theme_menu_open = false;
+                app.ime_open = false;
+                app.vol_popup = false;
+                app.net_popup = false;
+                app.bat_popup = false;
+                app.cal_open = false;
+                app.win_menu = None;
+                // 取不到鼠标位置时退回左下角，保证菜单一定看得见。
+                let (vw, vh) = app.view_size();
+                app.bar_menu = Some(sys::cursor_logical().unwrap_or((vw / 2.0, vh - 40.0)));
+            }
+            Task::none()
+        }
+        Message::BarTaskMgr => {
+            app.bar_menu = None;
+            // 任务管理器：优先 System32\taskmgr.exe；精简 PE 里没有就明确提示，
+            // 不静默失败（点了没反应最难排查）。
+            let exe = std::path::Path::new(&sys::sys_dir()).join("taskmgr.exe");
+            if !sys::shell_run_as(&exe.display().to_string(), "") {
+                app.popup = Some(format!(
+                    "无法启动任务管理器：\n{}\n\n当前 PE 可能未内置 taskmgr.exe。",
+                    exe.display()
+                ));
+            }
+            Task::none()
+        }
+        Message::BarCmd => {
+            app.bar_menu = None;
+            // 命令提示符（管理员）：/k 让窗口执行完保持打开
+            let exe = std::path::Path::new(&sys::sys_dir()).join("cmd.exe");
+            if !sys::shell_run_as(&exe.display().to_string(), "/k") {
+                app.popup = Some(format!("无法启动命令提示符：\n{}", exe.display()));
             }
             Task::none()
         }
@@ -555,26 +800,27 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
                 app.ime_open = false;
                 app.vol_popup = false;
                 app.net_popup = false;
+                app.bat_popup = false;
+                app.cal_open = false;
             }
             Task::none()
         }
-        Message::WinMin(i) => {
-            // 右键菜单「最小化 / 还原」：复用 toggle_window（前台→最小化，否则恢复置前）
-            app.win_menu = None;
-            if let Some(w) = app.wins.get(i).cloned() {
-                sys::toggle_window(w.hwnd);
-            }
-            Task::none()
-        }
-        Message::TrayLang => {
-            // 语言格：展开输入法浮层（真实调用 ActivateKeyboardLayout）
+        Message::TrayLang | Message::ImeMenuToggle => {
+            // 语言格：只负责展开/收起输入法浮层。
+            // ★ 这里原来在「收起」分支调了 sys::ime_cycle()：用户点托盘打开菜单、
+            //   再点一下收起，输入法就被悄悄切走了 —— 关面板不该改变输入法。
+            // ★ 原来只有没人会发的 ImeMenuToggle 才刷新 ime_items，托盘这条路径
+            //   一辈子读不到列表 —— 点开是空的，所以「点托盘切不了」。现在两条
+            //   消息合并，打开时统一刷新并冻结快照（绘制与点击共用同一份）。
             app.ime_open = !app.ime_open;
             if app.ime_open {
+                sys::ime_refresh();
+                app.ime_items = sys::ime_list();
                 app.vol_popup = false;
                 app.net_popup = false;
+                app.bat_popup = false;
+                app.cal_open = false;
                 app.win_menu = None;
-            } else {
-                sys::ime_cycle();
             }
             Task::none()
         }
@@ -586,11 +832,134 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             }
             Task::none()
         }
+        Message::RailHover(i) => {
+            if i < tools::start_items().len() && app.rail_hover != Some(i) {
+                if app.rail_hover.is_none() {
+                    // 从无到有：胶囊从按钮宽度开始展开
+                    app.rail_anim_idx = Some(i);
+                    app.rail_anim_p = 0.0;
+                } else {
+                    // 已展开状态直接切到另一个按钮（不重播动画）
+                    app.rail_anim_idx = Some(i);
+                }
+                app.rail_hover = Some(i);
+                app.rail_anim_last = Some(std::time::Instant::now());
+            }
+            Task::none()
+        }
+        Message::RailLeave(i) => {
+            // 只认「当前悬停的那个按钮」的离开事件，避免从 A 移到 B 时把 B 的悬停清掉
+            if app.rail_hover == Some(i) {
+                app.rail_hover = None;
+                app.rail_anim_last = Some(std::time::Instant::now());
+            }
+            Task::none()
+        }
+        Message::AnimTick => {
+            let now = std::time::Instant::now();
+            let last = app.rail_anim_last.unwrap_or(now);
+            app.rail_anim_last = Some(now);
+            let dt = now.duration_since(last).as_secs_f32().clamp(0.0, 0.05);
+
+            // 左列图标悬停胶囊：展开 160ms / 收起 130ms
+            let target = if app.rail_hover.is_some() { 1.0 } else { 0.0 };
+            let speed = if target > app.rail_anim_p { 1.0 / 0.16 } else { 1.0 / 0.13 };
+            if app.rail_anim_p < target {
+                app.rail_anim_p = (app.rail_anim_p + dt * speed).min(target);
+            } else if app.rail_anim_p > target {
+                app.rail_anim_p = (app.rail_anim_p - dt * speed).max(target);
+            }
+            if target == 0.0 && app.rail_anim_p <= 0.001 {
+                app.rail_anim_p = 0.0;
+                app.rail_anim_idx = None;
+            }
+
+            // 开始菜单整体滑出 220ms / 收回 150ms
+            let st_target = if app.start_open { 1.0 } else { 0.0 };
+            let st_speed = if st_target > app.start_anim_p { 1.0 / 0.22 } else { 1.0 / 0.15 };
+            if app.start_anim_p < st_target {
+                app.start_anim_p = (app.start_anim_p + dt * st_speed).min(st_target);
+            } else if app.start_anim_p > st_target {
+                app.start_anim_p = (app.start_anim_p - dt * st_speed).max(st_target);
+            }
+
+            // 右侧二级菜单：滑入 180ms / 滑出 120ms
+            let tool_target = if app.tool_cat.is_some() { 1.0 } else { 0.0 };
+            let tool_speed = if tool_target > app.tool_anim_p { 1.0 / 0.18 } else { 1.0 / 0.12 };
+            if app.tool_anim_p < tool_target {
+                app.tool_anim_p = (app.tool_anim_p + dt * tool_speed).min(tool_target);
+            } else if app.tool_anim_p > tool_target {
+                app.tool_anim_p = (app.tool_anim_p - dt * tool_speed).max(tool_target);
+            }
+            if tool_target == 0.0 && app.tool_anim_p <= 0.001 {
+                app.tool_anim_p = 0.0;
+                app.tool_anim_cat = None;
+            }
+
+            // Logo 呼吸动画时钟（菜单可见期间持续走）
+            if app.start_open || app.start_anim_p > 0.0 {
+                app.logo_t += dt;
+            }
+
+            // 菜单完全收回后收尾清状态
+            if !app.start_open && app.start_anim_p <= 0.001 {
+                app.start_anim_p = 0.0;
+                app.tool_cat = None;
+                app.tool_anim_cat = None;
+                app.tool_anim_p = 0.0;
+                app.rail_hover = None;
+                app.rail_anim_p = 0.0;
+                app.rail_anim_idx = None;
+                app.logo_t = 0.0;
+            }
+            Task::none()
+        }
+        Message::ToolCatHover(i) | Message::ToolCatPick(i) => {
+            // 悬停与点击走同一逻辑：在右侧展开该分类。
+            // 越界一律忽略，避免列表刷新瞬间的旧索引导致展开错类别。
+            if i < app.tool_groups.len() && app.tool_cat != Some(i) {
+                app.tool_cat = Some(i);
+                // 仅在二级菜单真正处于关闭态（首次打开 / 已完全收起）时才重播展开动画；
+                // 已展开或正在展开/收起途中切换分类 → 只换内容，进度保持连续，不重播。
+                if app.tool_anim_cat.is_none() || app.tool_anim_p <= 0.001 {
+                    app.tool_anim_p = 0.0;
+                    app.rail_anim_last = Some(std::time::Instant::now());
+                }
+                app.tool_anim_cat = Some(i);
+            }
+            Task::none()
+        }
+        Message::ToolAreaLeave => {
+            // 鼠标离开「分类 + 工具」整块区域才收起；
+            // 只在分类/工具两列之间移动不会触发，避免鼠标刚移到工具列就消失。
+            // 这里只清 tool_cat：工具列保留到 tool_anim_p 滑出归零再真正卸载。
+            app.tool_cat = None;
+            app.rail_anim_last = Some(std::time::Instant::now());
+            Task::none()
+        }
+        Message::LaunchTool(cat, i) => {
+            // 绘制与点击共用同一份分组快照，避免索指引到别的工具。
+            let tool = app
+                .tool_groups
+                .get(cat)
+                .and_then(|g| g.apps.get(i))
+                .map(|t| (t.name.clone(), t.path.clone()));
+            if let Some((name, path)) = tool {
+                app.start_open = false;
+                if !sys::run_exe(std::path::Path::new(&path), "") {
+                    let msg = format!("启动工具失败：{}\n{}", name, path);
+                    app.popup = Some(msg);
+                }
+            }
+            Task::none()
+        }
         Message::SetVolume(p) => {
             // 真实设置音量（不再只是「点了没反应」）
+            // ★ 无论设备调用成功与否都更新 UI 值：音量条是滑块，拖动过程中
+            //   若失败不更新，滑块会一直弹回原位，看着像拖不动。
             let ok = sys::apply_volume(p);
+            app.volume_pct = p;
             if ok {
-                app.volume_pct = p;
                 app.muted = p == 0;
             } else {
                 sys::log("WARN", "设置音量失败（Core Audio 不可用：音频服务未运行 / 无播放设备）");
@@ -621,18 +990,6 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             app.ime_open = false;
             Task::none()
         }
-        Message::ImeMenuToggle => {
-            app.ime_open = !app.ime_open;
-            if app.ime_open {
-                // 打开时刷新并**冻结**输入法列表（TSF 列表读注册表，不能每帧读）
-                sys::ime_refresh();
-                app.ime_items = sys::ime_list();
-                app.vol_popup = false;
-                app.net_popup = false;
-                app.win_menu = None;
-            }
-            Task::none()
-        }
         Message::Noop => Task::none(),
         Message::Resized(w, h) => {
             if app.view_px != (w, h) {
@@ -657,11 +1014,33 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
                     app.start_open = false;
                 }
                 Action::Refresh => {
-                    sys::relaunch_self();
-                    std::process::exit(0);
+                    // 刷新「文件资源管理器」（WinPE 的 Shell 核心）：给它每个窗口投一次 F5，
+                    // 让它重新枚举当前目录。以前这里是 relaunch_self + exit —— 那是重启外壳，
+                    // 会闪一下、桌面重建、任务栏条目全丢，用户要的只是「刷新」。
+                    app.start_open = false;
+                    app.theme_menu_open = false;
+                    if sys::refresh_explorer() == 0 {
+                        app.popup = Some(
+                            "没有已打开的文件资源管理器窗口（刷新只作用于已打开的窗口）".into(),
+                        );
+                    }
                 }
                 Action::Quit => {
                     std::process::exit(0);
+                }
+                Action::Shutdown => {
+                    app.start_open = false;
+                    app.theme_menu_open = false;
+                    if !sys::power_off() {
+                        app.popup = Some("关机失败：wpeutil / shutdown.exe 都不可用".into());
+                    }
+                }
+                Action::Reboot => {
+                    app.start_open = false;
+                    app.theme_menu_open = false;
+                    if !sys::reboot() {
+                        app.popup = Some("重启失败：wpeutil / shutdown.exe 都不可用".into());
+                    }
                 }
                 other => {
                     let l = tools::resolve(other);
@@ -681,7 +1060,41 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             }
             Task::none()
         }
+    };
+
+    // 任务栏右键菜单与其它浮层互斥：只要别的浮层是打开的，就收起它。
+    // 放在末尾统一处理，避免在十几个「打开别的菜单」分支里各写一遍。
+    if app.bar_menu.is_some()
+        && (app.start_open
+            || app.theme_menu_open
+            || app.ime_open
+            || app.vol_popup
+            || app.net_popup
+            || app.bat_popup
+            || app.cal_open
+            || app.win_menu.is_some()
+            || app.popup.is_some())
+    {
+        app.bar_menu = None;
     }
+    task
+}
+
+fn refresh_tool_list(app: &mut App) {
+    if app.tool_list_loading {
+        return; // 上一次导出尚未结束，禁止并发写同一份临时清单
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(tool_list::load());
+    });
+    app.tool_list_rx = Some(rx);
+    app.tool_list_loading = true;
+    app.tool_list_status = if app.tool_groups.is_empty() {
+        "正在读取工具列表…".into()
+    } else {
+        format!("正在刷新 {} 个工具…", app.tool_total)
+    };
 }
 
 fn handle_launch(app: &mut App, l: tools::Launch) {
@@ -700,14 +1113,24 @@ fn handle_launch(app: &mut App, l: tools::Launch) {
 }
 
 /* ============================ 订阅 ============================ */
-fn subscription(_app: &App) -> iced::Subscription<Message> {
+fn subscription(app: &App) -> iced::Subscription<Message> {
     // 多分辨率：窗口尺寸变化时重算网格与图标坐标
     let resize = iced::window::resize_events()
         .map(|(_, size)| Message::Resized(size.width as u32, size.height as u32));
-    iced::Subscription::batch(vec![
+    let mut subs = vec![
         iced::time::every(Duration::from_millis(200)).map(|_| Message::Tick),
         resize,
-    ])
+    ];
+    // 开始菜单打开期间（滑入/滑出、二级菜单、胶囊、Logo 呼吸）保持 60fps 动画帧
+    if app.start_open
+        || app.start_anim_p > 0.0
+        || app.tool_anim_p > 0.0
+        || app.tool_anim_cat.is_some()
+        || app.rail_hover.is_some()
+    {
+        subs.push(iced::time::every(Duration::from_millis(16)).map(|_| Message::AnimTick));
+    }
+    iced::Subscription::batch(subs)
 }
 
 fn theme(_app: &App) -> Theme {

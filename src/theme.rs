@@ -72,6 +72,17 @@ pub fn accent(i: usize) -> &'static Accent {
     &ACCENTS[i % ACCENTS.len()]
 }
 
+/// 向白色混合 t（0..1），得到更浅更有活力的同色系颜色（开始菜单浅色主题用）。
+pub fn mix_white(c: Color, t: f32) -> Color {
+    let t = t.clamp(0.0, 1.0);
+    Color {
+        r: c.r + (1.0 - c.r) * t,
+        g: c.g + (1.0 - c.g) * t,
+        b: c.b + (1.0 - c.b) * t,
+        a: c.a,
+    }
+}
+
 /* ============================ 尺寸 ============================ */
 /* 桌面图标：网格自动填充（列优先，先往下填满一列再换列）。
  * 格数不写死，由可用空间反算，见 layout::desk_grid()。
@@ -83,10 +94,22 @@ pub const DESK_SPACING: f32 = 10.0;   // 图标格间距（横竖共用）
 pub const DESK_PAD_X: f32 = 20.0;     // 桌面左边距
 pub const DESK_PAD_Y: f32 = 16.0;     // 桌面上边距（纵向实际由 grid.v_gap 均匀分配）
 
-/* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale */
-pub const BAR_H: f32 = 40.0;          // 任务栏高度
-pub const START_W: f32 = 40.0;       // 开始按钮宽（= 任务栏高）
-pub const START_ICON: f32 = 22.0;     // 开始按钮图标边长
+/* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。
+ * 高度不是固定值 —— 见下方 bar_h_for()：按**逻辑屏高**实时算。
+ * 1080 逻辑高（含 4K@200%）仍是 40px，和高刷 / 高分屏比例一致；
+ * 4K@100%（2160 逻辑高）拉到 64px，否则任务栏在高分屏上细得像一条线。 */
+pub const BAR_H: f32 = 48.0;          // 任务栏基准高（1080 逻辑高下的值）
+pub const BAR_H_REF: f32 = 1080.0;    // 基准屏高
+pub const BAR_H_GAIN: f32 = 24.0;     // 屏高每超出基准 1 倍，任务栏加多少
+pub const BAR_H_MAX: f32 = 78.0;      // 上限（再大就成「厚边」了）
+/* 「设计基准高」：托盘各格宽、图标边长、字号都是按 40px 栏高画的。
+ * 现在基准高提到 46，内容也必须按 46/40 一起放大，否则栏变高了、图标还是原来
+ * 那么小，看着空。所以 BarMetrics 的 k 用 h / BAR_DESIGN_H（**不是** h / BAR_H）。 */
+pub const BAR_DESIGN_H: f32 = 40.0;
+#[allow(dead_code)] // 仅作为「田」占格比例的设计基准（实际尺寸由 BarMetrics 派生）
+pub const START_W: f32 = 40.0;       // 开始按钮宽（= 任务栏基准高）
+#[allow(dead_code)]
+pub const START_ICON: f32 = 22.0;     // 开始按钮图标边长（= 0.55 × START_W）
 pub const TRAY_ICON: f32 = 18.0;      // 托盘图标边长
 pub const BAR_PAD_X: f32 = 6.0;       // 任务栏左右内边距
 pub const BAR_GAP: f32 = 2.0;         // 托盘各项间距
@@ -95,8 +118,9 @@ pub const BAR_GAP: f32 = 2.0;         // 托盘各项间距
  * 一格装不下就会把整排挤歪，导致图标与文字重叠（踩过：电池格 38 装不下 "80%"）。 */
 pub const TRAY_W_ICON: f32 = 34.0;    // 音量 / 网络 / 电池图标格
 pub const TRAY_W_LANG: f32 = 40.0;    // 语言格（"中文"）
-pub const TRAY_W_TIME: f32 = 58.0;    // 时间格（"20:49"）
-pub const TRAY_W_BATTXT: f32 = 44.0;  // 电池百分比格（"100%"）
+/* 时间格：从 58 加宽到 96 —— 现在要装两行（"下午 10:16" / "2026/12/7"），
+ * 58 只够一行 "20:49"，装两行会截断成 "下午 10…"。 */
+pub const TRAY_W_TIME: f32 = 96.0;
 
 /* 任务栏「运行中程序」按钮：EnumWindows 枚举到的可见窗口，每个一个按钮。
  * 这三个常量被 build_taskbar（布局）与 build_shell_icons（图标坐标）共用，
@@ -105,21 +129,89 @@ pub const TASK_BTN_W: f32 = 34.0;       // 单个程序按钮总宽（纯图标�
 pub const TASK_BTN_ICON: f32 = 18.0;    // 按钮内图标边长
 pub const TASK_BTN_GAP: f32 = 4.0;      // 按钮之间间距
 
+/* ----------------------- 任务栏动态尺寸（分辨率自适应） -----------------------
+ * 任务栏里所有尺寸都由「高度」派生，改高度一处，宽度 / 图标 / 字号自动跟着走。
+ * 这样高分屏（4K@100%，逻辑高 2160）不会出现「栏细、字小、图标挤在一起」的别扭感，
+ * 也不会在低分辨率下算得过大 —— 上下限见 BAR_H/BAR_H_MAX。 */
+pub fn bar_h_for(view_h: f32) -> f32 {
+    let extra = ((view_h - BAR_H_REF) / BAR_H_REF).max(0.0) * BAR_H_GAIN;
+    // 半像素对齐，避免 1px 描边发虚
+    ((BAR_H + extra).min(BAR_H_MAX) * 2.0).round() / 2.0
+}
+
+/// 任务栏几何：以 40px 为基准的等比放大。
+/// 布局（build_taskbar）与图标层（build_shell_icons）**必须**都从这里取数，
+/// 否则栏变高后图标和点击区就会错位（这两处历史上就是靠同源常量对齐的）。
+#[derive(Debug, Clone, Copy)]
+pub struct BarMetrics {
+    pub h: f32,
+    pub k: f32, // = h / BAR_H
+}
+
+impl BarMetrics {
+    pub fn new(view_h: f32) -> Self {
+        let h = bar_h_for(view_h);
+        Self { h, k: h / BAR_DESIGN_H }
+    }
+    pub fn start_w(&self) -> f32 { self.h }
+    pub fn start_icon(&self) -> f32 { START_ICON * self.k }
+    pub fn tray_icon(&self) -> f32 { TRAY_ICON * self.k }
+    pub fn pad_x(&self) -> f32 { BAR_PAD_X * self.k }
+    pub fn gap(&self) -> f32 { BAR_GAP * self.k }
+    pub fn w_icon(&self) -> f32 { TRAY_W_ICON * self.k }
+    pub fn w_lang(&self) -> f32 { TRAY_W_LANG * self.k }
+    pub fn w_time(&self) -> f32 { TRAY_W_TIME * self.k }
+    pub fn task_btn_w(&self) -> f32 { TASK_BTN_W * self.k }
+    pub fn task_btn_icon(&self) -> f32 { TASK_BTN_ICON * self.k }
+    pub fn task_btn_gap(&self) -> f32 { TASK_BTN_GAP * self.k }
+    /// 托盘文字字号（基准 12px），半像素对齐
+    pub fn font(&self) -> f32 { (12.0 * self.k * 2.0).round() / 2.0 }
+}
+
 /* 托盘浮层（音量 / 输入法）：贴任务栏上方的卡片。位置用「距左边距」锚定，
  * 因为任务栏左侧是开始按钮、右侧是托盘，浮层分别开在两端不重叠。 */
-pub const VOL_POPUP_W: f32 = 172.0;      // 音量浮层宽（贴音量图标正上方）
+pub const VOL_POPUP_W: f32 = 214.0;      // 音量浮层宽（连贯音量条需要横向空间）
 pub const IME_POPUP_W: f32 = 168.0;      // 输入法浮层宽（贴语言格正上方）
 pub const NET_POPUP_W: f32 = 280.0;      // 网络浮层宽（自研 WiFi 中心，贴网络图标正上方）
 pub const WIN_MENU_W: f32 = 176.0;       // 运行程序右键菜单宽（贴程序图标正上方）
+pub const BAR_MENU_W: f32 = 208.0;       // 任务栏右键菜单宽（贴鼠标位置弹出）
+pub const BATT_POPUP_W: f32 = 236.0;     // 电池详情浮层宽（贴电池图标正上方）
+/* 日历浮层：7 列 × 42px + 左右内边距 12×2 + 边框 ≈ 320 */
+pub const CAL_POPUP_W: f32 = 324.0;
+pub const CAL_CELL_W: f32 = 42.0;        // 日期格宽（7 列正好 294）
+pub const CAL_CELL_H: f32 = 38.0;        // 日期格高（日期 + 下面一行农历）
 
-pub const MENU_W: f32 = 300.0;        // 开始菜单宽
-pub const MENU_HEAD_H: f32 = 52.0;    // 开始菜单头部高
-pub const MENU_ROW_H: f32 = 38.0;     // 开始菜单行高
-pub const MENU_ICON: f32 = 20.0;      // 开始菜单图标边长
+/* 开始菜单（Fluent 面板）：顶部强调色渐变英雄栏 + 左侧图标轨道 + 两列等宽列表。
+ * 交互亮点：悬停左列图标时，按钮本身横向伸展成白色胶囊，显示图标 + 完整名称。
+ * 所有间距由下面常量统一约束，图标 canvas 层（ui::build_menu_icons）共用同一组常量。 */
+pub const MENU_HERO_H: f32 = 56.0;    // 顶部英雄栏高（渐变底 + 标题）
+pub const MENU_RAIL_W: f32 = 64.0;    // 左列（强调色图标轨道）宽
+pub const MENU_RAIL_PAD: f32 = 10.0;  // 轨道内边距（按钮宽 = RAIL_W - 2*PAD）
+pub const MENU_RAIL_TOP_GAP: f32 = 10.0; // 轨道首枚图标距顶距离（与列表上边距同值 → 首行对齐）
+pub const MENU_RAIL_ROW_H: f32 = 50.0;// 左列每个图标按钮高（= 分类行高，悬停胶囊同高）
+pub const MENU_RAIL_PILL_W: f32 = 148.0; // 悬停伸展后的胶囊宽
+pub const MENU_CAT_W: f32 = 268.0;    // 分类列宽（与工具列等宽）
+pub const MENU_TOOLS_W: f32 = 268.0;  // 工具列宽（与分类列等宽）
+#[allow(dead_code)] // 三列总宽的参考值，实际宽度按屏幕动态计算
+pub const MENU_W: f32 = MENU_RAIL_W + MENU_CAT_W + MENU_TOOLS_W + 1.0; // 总宽（含 1px 分隔线）
+pub const MENU_COL_PAD: f32 = 8.0;    // 列左右内边距
+pub const MENU_LIST_PAD_Y: f32 = 10.0;// 列表上下内边距
+pub const MENU_ROW_PAD: f32 = 14.0;   // 行内左右边距（与列内边距相加 = 22px 视觉左边距）
+pub const MENU_ROW_GAP: f32 = 0.0;    // 行与行之间的间距（连续列表）
+pub const MENU_CAT_ROW_H: f32 = 50.0; // 分类行高
+pub const MENU_TOOL_ROW_H: f32 = 50.0;// 工具行高（与分类行一致）
+pub const MENU_ICON: f32 = 24.0;      // 左列图标边长
+pub const MENU_CAT_ICON: f32 = 24.0;  // 分类行前的图标边长
+pub const MENU_CAT_ICON_GAP: f32 = 12.0; // 分类图标与名称的间距
+pub const MENU_TOOL_ICON: f32 = 28.0; // 工具行图标边长
+pub const MENU_TOOLS_HEAD_H: f32 = 40.0; // 工具列小标题高
+pub const MENU_SHADOW: f32 = 0.0;     // 菜单卡片外圈柔和投影的宽度（canvas 布局坐标要扣掉它）
 pub const MENU_OVERLAY_PAD: f32 = 8.0;// 浮层左边距
-pub const THEME_MENU_W: f32 = 210.0;  // 主题菜单宽
-pub const THEME_ROW_H: f32 = 34.0;    // 主题行高
-pub const THEME_SWATCH: f32 = 15.0;
+/* 列表行交互色：白底上的中性浅灰 */
+pub const C_ROW_HOVER: Color = Color::from_rgb(0.953, 0.949, 0.941); // #F3F2F0
+pub const C_ROW_PRESS: Color = Color::from_rgb(0.910, 0.902, 0.886); // #E8E6E2
+pub const THEME_MENU_W: f32 = 240.0;  // 主题菜单宽（与开始菜单同风格）
+pub const THEME_ROW_H: f32 = 40.0;    // 主题行高
 
 /* 桌面右上角：合并后的常驻面板（硬件属性 + 快速换肤 + 署名）。
  * 纯桌面排版 —— **没有任何背景 / 边框 / 卡片**，只有「大图标 + 大号加粗标题」

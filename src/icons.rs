@@ -43,8 +43,6 @@
 use iced::widget::canvas::{self, Canvas, Frame, LineCap, LineJoin, Path, Stroke};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme, mouse};
 
-use crate::theme::START_ICON;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
     /* 桌面 */
@@ -65,8 +63,9 @@ pub enum Icon {
     Sign,       // 署名 / 品牌（对勾方块）
     /* 任务栏 */
     Start,      // 开始（四个空心圆角方块拼「田」）
-    Palette,    // 切换主题（调色盘）
-    Refresh,    // 刷新系统
+    Palette,    // 切换主题（调色盘：盘体 + 拇指孔 + 颜料点）
+    Refresh,    // 刷新系统（两段对向圆弧 + 箭头 = 同步）
+    Restart,    // 重启（整圈弧 + 一个箭头）
     Module,     // 模块管理（齿轮）
     /* 托盘 */
     Volume,
@@ -87,6 +86,38 @@ pub enum Icon {
     StepFailed,  // ✗ 失败
     /* 任务栏「运行中程序」通用图标（一个窗口 + 标题栏） */
     AppWin,
+    /* 开始菜单分类图标（按分类名动态匹配，见 icon_for_category） */
+    Folder,     // 文件工具（文件夹）
+    Disk,       // 硬盘工具（硬盘）
+    Remote,     // 远程协助（显示器 + 两点连线）
+}
+
+/// 按分类名里的关键词动态匹配开始菜单分类图标。
+/// 命中规则按「具体 → 宽泛」排序；都不命中的分类给一个通用方块图标（Icon::More），
+/// 新增分类（改工具箱导出名）时不需要改代码。
+pub fn icon_for_category(name: &str) -> Icon {
+    let n = name.trim();
+    if n.is_empty() {
+        return Icon::More;
+    }
+    let rules: [(&[&str], Icon); 9] = [
+        (&["备份", "还原", "恢复", "镜像"], Icon::Backup),
+        (&["文件", "文档", "资源", "目录"], Icon::Folder),
+        (&["硬盘", "磁盘", "分区", "Disk"], Icon::Disk),
+        // 网络要排在硬件前面：「网络检测」不能被「检测」误判成硬件。
+        (&["网络", "上网", "无线", "WiFi", "wifi", "网卡", "宽带", "浏览器"], Icon::Net),
+        (&["远程", "协助", "远控"], Icon::Remote),
+        (&["硬件", "检测", "驱动", "CPU", "主板", "内存"], Icon::Cpu),
+        (&["系统", "维护", "优化", "清理", "修复", "引导", "启动"], Icon::Module),
+        (&["安全", "杀毒", "密码", "破解"], Icon::Key),
+        (&["未分类", "其他", "其它", "杂项"], Icon::More),
+    ];
+    for (keys, icon) in rules {
+        if keys.iter().any(|k| n.contains(k)) {
+            return icon;
+        }
+    }
+    Icon::More
 }
 
 /// 一枚待绘制的图标：左上角绝对坐标 + 边长 + 可选底色。
@@ -276,6 +307,15 @@ fn draw_icon(frame: &mut Frame, m: &Map, icon: Icon, color: Color) {
         f.fill(&m.dot(x1, y1, r), color);
         f.fill(&m.dot(x2, y2, r), color);
     };
+    // 箭头（V 形 + 圆头）：`dir` = 箭头**指向**的角度（弧度，y 向下）。
+    let arrow = |f: &mut Frame, x: f32, y: f32, dir: f32| {
+        let len = 3.3;
+        let spread = 0.62;
+        let p1 = (x - len * (dir - spread).cos(), y - len * (dir - spread).sin());
+        let p2 = (x - len * (dir + spread).cos(), y - len * (dir + spread).sin());
+        line(f, x, y, p1.0, p1.1);
+        line(f, x, y, p2.0, p2.1);
+    };
 
     match icon {
         /* ---------- 此电脑：显示器 ---------- */
@@ -299,11 +339,14 @@ fn draw_icon(frame: &mut Frame, m: &Map, icon: Icon, color: Color) {
             // 这里只画「田」，颜色 = IconItem.color：
             //   菜单打开 → 白字（压在强调色 tile 上）
             //   平时     → 强调色字（直接画在任务栏上，不再有背景色）
-            let s2 = START_ICON / 24.0;
+            // 「田」占整格 55%，跟随任务栏高度自动缩放（高分屏栏变高，田不会还那么小）
+            let full = m.s * 24.0;
+            let g = full * 0.55;
+            let s2 = g / 24.0;
             let q = Map {
                 s: s2,
-                ox: m.ox + (m.s * 24.0 - START_ICON) / 2.0,
-                oy: m.oy + (m.s * 24.0 - START_ICON) / 2.0,
+                ox: m.ox + (full - g) / 2.0,
+                oy: m.oy + (full - g) / 2.0,
             };
             let w = |f: &mut Frame, p: &Path| {
                 f.stroke(
@@ -458,26 +501,60 @@ fn draw_icon(frame: &mut Frame, m: &Map, icon: Icon, color: Color) {
             stroke(frame, &m.poly(&w3, false));
         }
 
-        /* ---------- 切换主题：调色盘 ---------- */
+        /* ---------- 切换主题：调色板 ----------
+         * 重画（原来只是「圆 + 4 个点」，20px 下认不出是调色盘）：
+         *   盘体 = 微微右倾的椭圆（画家的调色板从来不是正圆），
+         *   右下开一个小的拇指孔（空心圆），左上一串 4 个颜料点。
+         * 这三样凑齐才一眼能读成「调色板」，比加任何花纹都管用。
+         * ⚠️ 只能有**一个** Icon::Palette 分支：之前留了旧分支在上面，
+         *    match 先命中旧的，新画的那个成了不可达代码 —— 界面上看到的一直是旧的。 */
         Icon::Palette => {
-            stroke(frame, &m.circle(12.0, 12.0, 8.5));
-            fill(frame, &m.dot(8.0, 9.0, 1.5));
-            fill(frame, &m.dot(14.5, 8.2, 1.5));
-            fill(frame, &m.dot(8.2, 15.2, 1.5));
-            fill(frame, &m.dot(14.8, 14.6, 1.5));
+            use std::f32::consts::PI;
+            let (rx, ry, rot) = (8.5f32, 7.3f32, -0.30f32);
+            let mut body = Vec::with_capacity(73);
+            for i in 0..=72 {
+                let t = i as f32 / 72.0 * 2.0 * PI;
+                let (ex, ey) = (rx * t.cos(), ry * t.sin());
+                body.push((
+                    12.0 + ex * rot.cos() - ey * rot.sin(),
+                    12.0 + ex * rot.sin() + ey * rot.cos(),
+                ));
+            }
+            s(frame, &body);
+            // 拇指孔：完全落在盘体内部，不能碰到轮廓（碰到就成了 "©"）
+            stroke(frame, &m.circle(14.4, 13.6, 1.6));
+            // 颜料点：沿左上弧线排开
+            for k in 0..4 {
+                let a = -2.95 + k as f32 * 0.46;
+                fill(
+                    frame,
+                    &m.dot(11.6 + 4.9 * a.cos(), 11.6 + 4.9 * a.sin(), 1.15),
+                );
+            }
         }
 
-        /* ---------- 刷新系统：带箭头的圆环 ---------- */
+        /* ---------- 刷新系统：两段对向圆弧 + 双箭头（同步符号） ----------
+         * 特意和「重启」区分：重启是一整圈只有一个箭头，刷新有两个箭头。 */
         Icon::Refresh => {
-            let a0 = -2.45f32;
-            let a1 = 1.25f32;
-            let pts = arc_pts(12.0, 12.0, 7.5, a0, a1, 26);
-            s(frame, &pts);
-            let ex = 12.0 + 7.5 * a1.cos();
-            let ey = 12.0 + 7.5 * a1.sin();
-            let t1 = a1 + 2.2;
-            let t2 = a1 + 4.0;
-            s(frame, &[(ex + 3.2 * t1.cos(), ey + 3.2 * t1.sin()), (ex, ey), (ex + 3.2 * t2.cos(), ey + 3.2 * t2.sin())]);
+            use std::f32::consts::PI;
+            let r = 7.4f32;
+            let (a0, a1) = (-2.55f32, -0.68f32);
+            let (b0, b1) = (a0 + PI, a1 + PI);
+            s(frame, &arc_pts(12.0, 12.0, r, a0, a1, 18));
+            s(frame, &arc_pts(12.0, 12.0, r, b0, b1, 18));
+            arrow(frame, 12.0 + r * a1.cos(), 12.0 + r * a1.sin(), a1 + PI * 0.5);
+            arrow(frame, 12.0 + r * b1.cos(), 12.0 + r * b1.sin(), b1 + PI * 0.5);
+        }
+
+        /* ---------- 重启：整圈弧（留一小口）+ 一个箭头 ---------- */
+        Icon::Restart => {
+            use std::f32::consts::PI;
+            let r = 7.6f32;
+            let gap = 0.25f32; // 开口约 29°，箭头正好落在缺口里
+            let a0 = -0.90f32 + gap;
+            let a1 = -0.90f32 - gap + 2.0 * PI;
+            s(frame, &arc_pts(12.0, 12.0, r, a0, a1, 44));
+            arrow(frame, 12.0 + r * a1.cos(), 12.0 + r * a1.sin(), a1 + PI * 0.5);
         }
 
         /* ---------- 模块管理：齿轮 ---------- */
@@ -613,6 +690,35 @@ fn draw_icon(frame: &mut Frame, m: &Map, icon: Icon, color: Color) {
                 fill(frame, &m.dot(cx, t + 1.8, 0.85));
             }
         }
+
+        /* ---------- 文件工具：文件夹 ---------- */
+        Icon::Folder => {
+            // 顶部标签页 + 圆角文件夹体（同 Pc 用圆角矩形描边，避开轴对齐细线问题）
+            stroke(frame, &m.rr(4.5, 4.5, 8.0, 3.5, 1.0));
+            stroke(frame, &m.rr(3.5, 7.0, 17.0, 12.5, 2.0));
+        }
+
+        /* ---------- 硬盘工具：硬盘盒 ---------- */
+        Icon::Disk => {
+            // 下半部机身
+            stroke(frame, &m.rr(3.5, 11.5, 17.0, 7.5, 1.8));
+            // 上半部斜顶（梯形）
+            stroke(frame, &m.poly(&[(5.5, 4.5), (18.5, 4.5), (20.5, 11.5), (3.5, 11.5)], true));
+            // 状态灯
+            fill(frame, &m.dot(7.0, 15.2, 0.95));
+            fill(frame, &m.dot(10.0, 15.2, 0.95));
+        }
+
+        /* ---------- 远程协助：显示器 + 两端点连线 ---------- */
+        Icon::Remote => {
+            stroke(frame, &m.rr(3.0, 4.5, 18.0, 11.5, 2.0));
+            line(frame, 12.0, 16.0, 12.0, 19.0);
+            line(frame, 8.0, 19.5, 16.0, 19.5);
+            // 屏幕里两个点连起来 = 远程连接
+            line(frame, 8.3, 10.4, 15.7, 10.4);
+            fill(frame, &m.dot(8.3, 10.4, 1.5));
+            fill(frame, &m.dot(15.7, 10.4, 1.5));
+        }
     }
 }
 
@@ -660,4 +766,32 @@ fn ring(frame: &mut Frame, m: &Map, color: Color, r: f32, w: f32) {
             .with_line_cap(LineCap::Round)
             .with_line_join(LineJoin::Round),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn category_icons_match_current_groups() {
+        assert_eq!(icon_for_category("备份还原"), Icon::Backup);
+        assert_eq!(icon_for_category("文件工具"), Icon::Folder);
+        assert_eq!(icon_for_category("硬件检测"), Icon::Cpu);
+        assert_eq!(icon_for_category("硬盘工具"), Icon::Disk);
+        assert_eq!(icon_for_category("系统维护"), Icon::Module);
+        assert_eq!(icon_for_category("网络工具"), Icon::Net);
+        assert_eq!(icon_for_category("远程协助"), Icon::Remote);
+        assert_eq!(icon_for_category("未分类"), Icon::More);
+    }
+
+    #[test]
+    fn category_icon_rules_prefer_specific_keys() {
+        // 「网络检测」不能被「检测」抢成硬件
+        assert_eq!(icon_for_category("网络检测"), Icon::Net);
+        assert_eq!(icon_for_category("系统备份还原"), Icon::Backup);
+        assert_eq!(icon_for_category("  磁盘分区  "), Icon::Disk);
+        // 不认识的分类兜底为通用图标
+        assert_eq!(icon_for_category("神秘分类"), Icon::More);
+        assert_eq!(icon_for_category(""), Icon::More);
+    }
 }

@@ -15,6 +15,7 @@ ZYWCore_StartLog.txt
 
 # 本地工具链与编辑器
 /.workbuddy/
+/.ZYWindAIAgent/
 /.vscode/
 /.idea/
 *.swp

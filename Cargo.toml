@@ -4,7 +4,7 @@ version = "1.0.0"
 edition = "2021"
 description = "竹影清风PE启动核心 - FirTeam"
 license = "MulanPSL-2.0"
-repository = "https://gitee.com/ZYWind-DragonSecurity/ZYWPE-ZYWPECore"
+repository = "https://github.com/ZYWind-ZYWPE/ZYWindWinPEShell"
 build = "build.rs"
 
 [[bin]]
@@ -31,8 +31,16 @@ iced = { version = "0.13", default-features = false, features = [
     "tokio",
     "canvas",
     "advanced",
-    "image",        # 任务栏「真实程序图标」：image::Handle::from_rgba
+    "image",        # 任务栏 / 开始菜单「真实程序图标」
 ] }
+
+# 开始菜单工具列表：读取 ZYWToolBox export: 接口输出的 zytoolbox.apps.v1 JSON
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+
+# Boot.ini 的 7zextract= 指令：解压 .7z 到目标目录
+sevenz-rust = "0.6"
 
 # 仅用于：CreateProcessW / GetLocalTime / 电池 / 音量 / 网络 / 输入法 / DPI
 windows-sys = { version = "0.61", features = [

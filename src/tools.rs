@@ -35,6 +35,8 @@ pub enum Action {
     Breeze,         // Breeze10（真实程序由 Desktop.ini 第 11 行控制）
     Module,         // 模块管理  (HPM)
     Quit,           // 退出
+    Shutdown,       // 关机（wpeutil shutdown / shutdown.exe，见 sys::power_off）
+    Reboot,         // 重启（wpeutil reboot / shutdown.exe，见 sys::reboot）
 }
 
 /* 解析结果：要么能启动，要么缺东西（交给界面弹窗） */
@@ -216,16 +218,15 @@ pub fn load_desktop_items() -> Vec<DesktopItem> {
 }
 
 /* ============================ 开始菜单 ============================ */
+/// 开始菜单左列（纯图标条）。用户定稿：只保留 4 项，
+/// 「我的电脑 / 所有工具 / 驱动总裁 / 网络管理 / 模块管理」全部移除
+/// （桌面图标与工具列已有入口），「退出」拆成「关机」「重启」。
 pub fn start_items() -> &'static [(Icon, &'static str, Action)] {
     &[
-        (Icon::Palette,  "切换主题",   Action::ThemeMenu),
-        (Icon::Refresh,  "刷新系统",   Action::Refresh),
-        (Icon::Pc,       "我的电脑",   Action::FileManager),
-        (Icon::More,     "所有工具",   Action::MoreTools),
-        (Icon::Driver,   "驱动总裁",   Action::DriverChief),
-        (Icon::Net,      "网络管理",   Action::Network),
-        (Icon::Module,   "模块管理",   Action::Module),
-        (Icon::Power,    "退出",       Action::Quit),
+        (Icon::Palette, "切换主题", Action::ThemeMenu),
+        (Icon::Refresh, "刷新系统", Action::Refresh),
+        (Icon::Power,   "关机",     Action::Shutdown),
+        (Icon::Restart, "重启",     Action::Reboot),
     ]
 }
 
@@ -422,7 +423,9 @@ pub fn resolve(action: Action) -> Launch {
                 ),
             }
         }
-        Action::ThemeMenu | Action::Refresh | Action::Quit => Launch::Missing(""),
+        Action::ThemeMenu | Action::Refresh | Action::Quit | Action::Shutdown | Action::Reboot => {
+            Launch::Missing("")
+        }
     }
 }
 
@@ -447,6 +450,8 @@ pub fn resolve(action: Action) -> Launch {
  *   LoadWifiDrivers|%search%="\BOOT\DRIVERS"|LoadAll ; 外部接口：跨盘搜目录加载 .7z 驱动包
  *   CopyALLTools|%search%="\BOOT\"|CopyAll           ; 外部接口：跨盘搜目录复制到 X:\Tools\
  *   RunALLini=1                          ; 全盘根目录深度1扫描 .ini，按其中 Run= 启动
+ *   7zextract=Tools\W11Drv\Drives.7z|Tools\W11Drv\WinDrv
+ *                                        ; 内置 7z 解压：压缩包路径|解压目标目录（相对 PE 根，也支持绝对路径）
  */
 
 /// [Boot] 段配置
@@ -456,12 +461,20 @@ pub struct BootConfig {
     pub wait_ms: u32,
 }
 
-/// 单个加载步骤（来自 Boot.ini）：名称 + 若干动作
+/// 步骤里的一个动作（严格保持 Boot.ini 中的书写顺序）
+pub enum StepAction {
+    /// Run= 普通命令行
+    Run(String),
+    /// 外部接口行：LoadWifiDrivers|... / CopyALLTools|... / 7zextract=包|目录（阻塞执行到底）
+    Ext(String),
+    /// RunALLini=1（旧写法 LoadTools=1 兼容）
+    RunAllIni,
+}
+
+/// 单个加载步骤（来自 Boot.ini）：名称 + 按书写顺序排列的动作
 pub struct BootStepDef {
     pub name: String,
-    pub runs: Vec<String>,         // Run= 命令行
-    pub ext_cmds: Vec<String>,     // LoadWifiDrivers|...|LoadAll / CopyALLTools|...|CopyAll 外部调用接口
-    pub run_all_ini: bool,         // RunALLini=1（全盘根 *.ini 按 Run= 启动；旧写法 LoadTools=1 仍兼容）
+    pub actions: Vec<StepAction>,
 }
 
 /// Boot.ini 路径：与当前 exe 同一目录
@@ -529,6 +542,7 @@ Run=cmd /c assoc .vhd=VhdFile
 
 [加载外置工具]
 ;CopyALLTools|%search%="\BOOT\"|CopyAll
+;7zextract=Tools\W11Drv\Drives.7z|Tools\W11Drv\WinDrv   内置 7z 解压：压缩包|目标目录（相对 PE 根）
 RunALLini=1
 "#;
 
@@ -579,7 +593,13 @@ pub fn load_boot_steps() -> Vec<BootStepDef> {
         Ok(t) => t,
         Err(_) => return Vec::new(),
     };
+    parse_boot_steps(&txt)
+}
 
+/// Boot.ini 文本 → 步骤列表。
+/// 每节内的动作**严格按文件里的先后顺序**保存，执行时也严格按这个顺序一条条来：
+/// CopyALLTools 复制完 → 7zextract 解压完 → 才会执行下一条 Run=。
+fn parse_boot_steps(txt: &str) -> Vec<BootStepDef> {
     // 1) 先读 [Steps] 得到顺序 + 节名
     let mut order: Vec<String> = Vec::new();
     let mut in_steps = false;
@@ -603,12 +623,10 @@ pub fn load_boot_steps() -> Vec<BootStepDef> {
         }
     }
 
-    // 2) 逐节读 Run= / LoadWifiDrivers| / CopyALLTools| / RunALLini=
+    // 2) 逐节按书写顺序读 Run= / LoadWifiDrivers| / CopyALLTools| / 7zextract= / RunALLini=
     let mut steps: Vec<BootStepDef> = Vec::new();
     for name in order {
-        let mut runs = Vec::new();
-        let mut ext_cmds = Vec::new();
-        let mut run_all_ini = false;
+        let mut actions: Vec<StepAction> = Vec::new();
         let sec = format!("[{}]", name);
         let mut in_sec = false;
         for line in txt.lines() {
@@ -623,23 +641,30 @@ pub fn load_boot_steps() -> Vec<BootStepDef> {
             if !in_sec {
                 continue;
             }
-            // 外部调用接口行：LoadWifiDrivers|...|LoadAll 或 CopyALLTools|...|CopyAll
+            // 外部调用接口行：LoadWifiDrivers|... / CopyALLTools|... / 7zextract=包|目录
             if is_ext_cmd(line) {
-                ext_cmds.push(line.to_string());
+                actions.push(StepAction::Ext(line.to_string()));
                 continue;
             }
             if let Some((k, v)) = line.split_once('=') {
                 let k = k.trim().to_ascii_lowercase();
                 let v = v.trim();
                 if k == "run" && !v.is_empty() {
-                    runs.push(v.to_string());
+                    // Run= 后面挂外部接口（Run=CopyALLTools|... / Run=7zextract=...）也归一化成 Ext
+                    if is_ext_cmd(v) {
+                        actions.push(StepAction::Ext(v.to_string()));
+                    } else {
+                        actions.push(StepAction::Run(v.to_string()));
+                    }
                 } else if (k == "runallini" || k == "loadtools") && !v.is_empty() {
                     // RunALLini=1 是标准写法；LoadTools=1 是旧写法，仍然认识
-                    run_all_ini = v == "1";
+                    if v == "1" {
+                        actions.push(StepAction::RunAllIni);
+                    }
                 }
             }
         }
-        steps.push(BootStepDef { name, runs, ext_cmds, run_all_ini });
+        steps.push(BootStepDef { name, actions });
     }
     steps
 }
@@ -664,16 +689,16 @@ pub struct BootStepUi {
 }
 
 /// 把一步的动作展开成「命令框」要显示的真实命令行。
-/// 顺序与 exec_step 的执行顺序**严格一致**（runs → ext_cmds → run_all_ini）。
+/// 顺序与 exec_step 的执行顺序**严格一致**（= Boot.ini 里的书写顺序）。
 pub fn step_display_cmds(step: &BootStepDef) -> Vec<String> {
-    let mut v: Vec<String> = step.runs.iter().cloned().collect();
-    for w in &step.ext_cmds {
-        v.push(w.clone());
-    }
-    if step.run_all_ini {
-        v.push("扫描全盘根目录 *.ini 并按 Run= 启动".to_string());
-    }
-    v
+    step.actions
+        .iter()
+        .map(|a| match a {
+            StepAction::Run(s) => s.clone(),
+            StepAction::Ext(s) => s.clone(),
+            StepAction::RunAllIni => "扫描全盘根目录 *.ini 并按 Run= 启动".to_string(),
+        })
+        .collect()
 }
 
 pub enum BootMsg {
@@ -724,10 +749,16 @@ pub fn run_boot_steps(tx: Sender<BootMsg>) {
 }
 
 /* ============================ 步骤执行（Run= / 外部接口 / RunALLini=） ============================ */
-/// 执行一个步骤：Run= 命令 + 外部调用接口 + RunALLini 扫描。返回是否全部成功。
+/// 执行一个步骤：严格按 Boot.ini 书写顺序逐个执行动作，返回是否全部成功。
 /// **每一步同一时刻只做一件事**，并随时上报「已完成条数」，加载界面按此
 /// 在步骤标题正下方竖排逐条打勾。每条命令执行完延时 1 秒再下一条
 ///（用户要求：必须让用户看清每条命令逐条加载、逐条打勾的过程）。
+///
+/// 阻塞保证：
+///   · CopyALLTools（ext_copy_all）与 7zextract（exec_7z_extract）都是进程内
+///     同步调用，函数返回 = 全部文件复制/解压完毕，之后才会进入下一条动作；
+///   · Run= 普通命令为启动即返回，因此不会阻塞本身就在运行的 GUI（PENetwork 等），
+///     但它一定是在它上面的复制/解压彻底完成后才被启动。
 const CMD_DELAY_MS: u64 = 1000;
 
 fn exec_step(step: &BootStepDef, tx: &Sender<BootMsg>, si: usize) -> bool {
@@ -735,49 +766,22 @@ fn exec_step(step: &BootStepDef, tx: &Sender<BootMsg>, si: usize) -> bool {
     let mut n = 0usize; // 已执行完的命令条数
     let mut failed_at: Option<usize> = None;
 
-    for raw in &step.runs {
+    for action in &step.actions {
         let _ = tx.send(BootMsg::Cmd(si, n));
-        // 外部调用接口也可以写在 Run= 后面：Run=LoadWifiDrivers|...|LoadAll / Run=CopyALLTools|...|CopyAll
-        if is_ext_cmd(raw) {
-            if !exec_ext_cmd(raw, tx) {
-                let _ = tx.send(BootMsg::Fail(format!("步骤[{}] 命令失败: {}", step.name, raw)));
-                ok = false;
-                if failed_at.is_none() {
-                    failed_at = Some(n);
-                }
+        let pass = match action {
+            StepAction::Run(raw) => {
+                let line = resolve_pe_cmd(raw);
+                line.is_empty() || sys::run(&line)
             }
-            n += 1;
-            let _ = tx.send(BootMsg::Cmd(si, n));
-            std::thread::sleep(Duration::from_millis(CMD_DELAY_MS));
-            continue;
-        }
-        let line = resolve_pe_cmd(raw);
-        if !line.is_empty() && !sys::run(&line) {
-            let _ = tx.send(BootMsg::Fail(format!("步骤[{}] 命令失败: {}", step.name, raw)));
-            ok = false;
-            if failed_at.is_none() {
-                failed_at = Some(n);
-            }
-        }
-        n += 1;
-        let _ = tx.send(BootMsg::Cmd(si, n));
-        std::thread::sleep(Duration::from_millis(CMD_DELAY_MS));
-    }
-    for raw in &step.ext_cmds {
-        let _ = tx.send(BootMsg::Cmd(si, n));
-        if !exec_ext_cmd(raw, tx) {
-            ok = false;
-            if failed_at.is_none() {
-                failed_at = Some(n);
-            }
-        }
-        n += 1;
-        let _ = tx.send(BootMsg::Cmd(si, n));
-        std::thread::sleep(Duration::from_millis(CMD_DELAY_MS));
-    }
-    if step.run_all_ini {
-        let _ = tx.send(BootMsg::Cmd(si, n));
-        if !load_external_tools(tx) {
+            StepAction::Ext(raw) => exec_ext_cmd(raw, tx),
+            StepAction::RunAllIni => load_external_tools(tx),
+        };
+        if !pass {
+            let what = match action {
+                StepAction::Run(s) | StepAction::Ext(s) => s.clone(),
+                StepAction::RunAllIni => "RunALLini".to_string(),
+            };
+            let _ = tx.send(BootMsg::Fail(format!("步骤[{}] 命令失败: {}", step.name, what)));
             ok = false;
             if failed_at.is_none() {
                 failed_at = Some(n);
@@ -954,7 +958,32 @@ fn parse_ini_runs(path: &Path) -> Vec<String> {
 
 fn is_ext_cmd(line: &str) -> bool {
     let up = line.trim().to_ascii_uppercase();
-    up.starts_with("LOADWIFIDRIVERS|") || up.starts_with("COPYALLTOOLS|")
+    up.starts_with("LOADWIFIDRIVERS|") || up.starts_with("COPYALLTOOLS|") || is_7z_extract_cmd(line)
+}
+
+/// 是否为内置 7z 解压指令：`7zextract=压缩包|目标目录`（`=` 两侧可有空格，不区分大小写）
+fn is_7z_extract_cmd(line: &str) -> bool {
+    let t = line.trim();
+    let head = "7zextract";
+    t.get(..head.len())
+        .map_or(false, |p| p.eq_ignore_ascii_case(head))
+        && t[head.len()..].trim_start().starts_with('=')
+}
+
+/// 解析 `7zextract=压缩包|目标目录` → (压缩包, 目标目录)；格式不对返回 None
+fn parse_7z_extract(line: &str) -> Option<(String, String)> {
+    let t = line.trim();
+    if !is_7z_extract_cmd(t) {
+        return None;
+    }
+    let val = t[t.find('=')? + 1..].trim();
+    let (a, b) = val.split_once('|')?;
+    let a = a.trim().trim_matches('"').trim();
+    let b = b.trim().trim_matches('"').trim();
+    if a.is_empty() || b.is_empty() {
+        return None;
+    }
+    Some((a.to_string(), b.to_string()))
 }
 
 /// 解析外部调用接口行 → (搜索目录, 模式 "LoadAll"/"CopyAll")。
@@ -993,6 +1022,9 @@ fn parse_ext_cmd(line: &str) -> Option<(String, &'static str)> {
 
 /// 执行一条外部调用接口命令
 fn exec_ext_cmd(line: &str, tx: &Sender<BootMsg>) -> bool {
+    if is_7z_extract_cmd(line) {
+        return exec_7z_extract(line, tx);
+    }
     let (dir, mode) = match parse_ext_cmd(line) {
         Some(x) => x,
         None => {
@@ -1031,6 +1063,69 @@ fn exec_ext_cmd(line: &str, tx: &Sender<BootMsg>) -> bool {
     match mode {
         "LoadAll" => ext_load_all(&dirs, &dir, tx),
         _ => ext_copy_all(&dirs, &dir, tx),
+    }
+}
+
+/// 内置 7z 解压：`7zextract=压缩包|目标目录`
+/// 路径相对 PE 根（X:\...），也支持带盘符的绝对路径。
+fn exec_7z_extract(line: &str, tx: &Sender<BootMsg>) -> bool {
+    let (arc, dst) = match parse_7z_extract(line) {
+        Some(x) => x,
+        None => {
+            let _ = tx.send(BootMsg::Fail(format!(
+                "7zextract 参数不对（要 压缩包|目标目录）: {}",
+                line
+            )));
+            return false;
+        }
+    };
+    let resolve = |p: &str| -> PathBuf {
+        let abs = p.chars().nth(1).map(|c| c == ':').unwrap_or(false) || p.starts_with("\\\\");
+        if abs {
+            PathBuf::from(p)
+        } else {
+            sys::pe_path(p.trim_start_matches(['\\', '/']))
+        }
+    };
+    let src = resolve(&arc);
+    let dest = resolve(&dst);
+    if !src.is_file() {
+        let _ = tx.send(BootMsg::Fail(format!(
+            "7z 解压失败：压缩包不存在 {}",
+            src.display()
+        )));
+        sys::log("WARN", &format!("7z 解压失败：压缩包不存在 {}", src.display()));
+        return false;
+    }
+    sys::log(
+        "INFO",
+        &format!("7z 解压开始: {} -> {}", src.display(), dest.display()),
+    );
+    let t0 = std::time::Instant::now();
+    match sevenz_rust::decompress_file(&src, &dest) {
+        Ok(()) => {
+            sys::log(
+                "INFO",
+                &format!(
+                    "7z 解压完成: {}（耗时 {}ms）",
+                    dest.display(),
+                    t0.elapsed().as_millis()
+                ),
+            );
+            true
+        }
+        Err(e) => {
+            let _ = tx.send(BootMsg::Fail(format!(
+                "7z 解压失败 {}: {}",
+                src.display(),
+                e
+            )));
+            sys::log(
+                "WARN",
+                &format!("7z 解压失败 {}: {}", src.display(), e),
+            );
+            false
+        }
     }
 }
 
@@ -1222,5 +1317,78 @@ mod tests {
         // 缺 %search% 或空目录 → 参数不对
         assert!(parse_ext_cmd("LoadWifiDrivers|LoadAll").is_none());
         assert!(parse_ext_cmd(r#"CopyALLTools|%search%=""|CopyAll"#).is_none());
+    }
+
+    #[test]
+    fn sevenz_extract_cmd_recognition_and_parse() {
+        // Boot.ini 里的写法：7zextract=压缩包|目标目录
+        let l = r"7zextract=Tools\W11Drv\Drives.7z|Tools\W11Drv\WinDrv";
+        assert!(is_ext_cmd(l));
+        assert!(is_7z_extract_cmd("  7ZEXTRACT = a.7z | b "));
+        let (a, b) = parse_7z_extract(l).unwrap();
+        assert_eq!(a, r"Tools\W11Drv\Drives.7z");
+        assert_eq!(b, r"Tools\W11Drv\WinDrv");
+        // 带引号/空格的路径
+        let (a, b) = parse_7z_extract(r#"7zextract="Tools\a b\x.7z"|"D:\out dir""#).unwrap();
+        assert_eq!(a, r"Tools\a b\x.7z");
+        assert_eq!(b, r"D:\out dir");
+        // 非 7zextract 指令不误判
+        assert!(!is_ext_cmd("7zip=1"));
+        assert!(!is_7z_extract_cmd("Run=7zextract=a.7z|b"));
+        // 缺少 | 或空路径 → 参数不对
+        assert!(parse_7z_extract("7zextract=only.7z").is_none());
+        assert!(parse_7z_extract("7zextract=|out").is_none());
+        assert!(parse_7z_extract(r"7zextract=a.7z|  ").is_none());
+    }
+
+    #[test]
+    fn step_actions_keep_boot_ini_order() {
+        // 发布版 Boot.ini「加载外置驱动」节：复制 → 解压 → 运行安装程序，必须严格按书写顺序
+        let txt = r#"[Steps]
+1=加载外置驱动
+
+[加载外置驱动]
+CopyALLTools|%search%="\BOOT\Tools"|CopyAll
+7zextract=Tools\W11Drv\Drives.7z|Tools\WinDrv
+Run=Tools\WinDrv\DrvInstaller.exe /S
+"#;
+        let steps = parse_boot_steps(txt);
+        assert_eq!(steps.len(), 1);
+        let cmds = step_display_cmds(&steps[0]);
+        assert_eq!(
+            cmds,
+            vec![
+                r#"CopyALLTools|%search%="\BOOT\Tools"|CopyAll"#.to_string(),
+                r"7zextract=Tools\W11Drv\Drives.7z|Tools\WinDrv".to_string(),
+                r"Tools\WinDrv\DrvInstaller.exe /S".to_string(),
+            ]
+        );
+        assert!(matches!(steps[0].actions[0], StepAction::Ext(_)));
+        assert!(matches!(steps[0].actions[1], StepAction::Ext(_)));
+        assert!(matches!(steps[0].actions[2], StepAction::Run(_)));
+        // Run= 挂外部接口也按书写位置排，不挪到前面
+        let txt2 = "[Steps]\n1=A\n\n[A]\nRun=7zextract=a.7z|out\nRun=foo.exe\nRunALLini=1\n";
+        let s2 = parse_boot_steps(txt2);
+        assert!(matches!(s2[0].actions[0], StepAction::Ext(_)));
+        assert!(matches!(s2[0].actions[1], StepAction::Run(_)));
+        assert!(matches!(s2[0].actions[2], StepAction::RunAllIni));
+    }
+
+    #[test]
+    fn sevenz_extract_roundtrip() {
+        let base = std::env::temp_dir().join(format!("zyw_7z_test_{}", std::process::id()));
+        let src = base.join("src");
+        let arc = base.join("pack.7z");
+        let out = base.join("out");
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(src.join("子目录")).unwrap();
+        std::fs::write(src.join("a.txt"), b"hello 7z").unwrap();
+        std::fs::write(src.join("子目录").join("b.bin"), [1u8, 2, 3, 4]).unwrap();
+        sevenz_rust::compress_to_path(&src, &arc).unwrap();
+        sevenz_rust::decompress_file(&arc, &out).unwrap();
+        // 归档内是相对路径（含中文子目录），解压后目录树与内容完整
+        assert_eq!(std::fs::read(out.join("a.txt")).unwrap(), b"hello 7z");
+        assert_eq!(std::fs::read(out.join("子目录").join("b.bin")).unwrap(), vec![1u8, 2, 3, 4]);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
