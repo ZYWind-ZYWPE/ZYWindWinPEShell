@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MulanPSL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 竹影清风 (FirTeam) <1192147891@qq.com>
 /******************************************************************************
  *  calendar.rs - 中国农历 / 二十四节气 / 节日 + 月历网格（纯计算，无 Win32、无 UI）

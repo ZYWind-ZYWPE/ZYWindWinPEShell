@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MulanPSL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 竹影清风 (FirTeam) <1192147891@qq.com>
 /******************************************************************************
  *  main.rs - 程序入口（竹影清风PE启动核心 / ZYWBoot）

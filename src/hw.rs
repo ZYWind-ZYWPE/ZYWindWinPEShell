@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MulanPSL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 竹影清风 (FirTeam) <1192147891@qq.com>
 /******************************************************************************
  *  hw.rs - 硬件属性探测（桌面右上角「硬件属性」面板用）
