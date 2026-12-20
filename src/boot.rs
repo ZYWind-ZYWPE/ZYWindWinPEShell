@@ -77,7 +77,7 @@ fn match_step_icon(name: &str) -> BootIcon {
 }
 
 fn layout_of(app: &App) -> BootLayout {
-    let s = app.scale.clamp(0.72, 1.3);
+    let s = app.scale.clamp(0.72, 1.25);
     let (vw, vh) = app.view_size();
     let n = app.boot_steps.len().max(1) as f32;
 
@@ -94,7 +94,7 @@ fn layout_of(app: &App) -> BootLayout {
     let stride = item_h + 1.0 + after;
     let total_h = (n * stride - (after + 1.0)).max(0.0);
 
-    let foot_size = fit_size(COPYRIGHT, 12.5 * s, 9.0 * s, (vw - 36.0 * s).max(80.0));
+    let foot_size = fit_size(COPYRIGHT, 11.5 * s, 8.5 * s, (vw - 36.0 * s).max(80.0));
     let foot_block = foot_size * 1.25 + 16.0 * s;
     let top_pad = 20.0 * s;
     let max_h = (vh - top_pad - foot_block - 10.0 * s).max(stride);
@@ -156,6 +156,23 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     let mut list = column![].spacing(0.0).width(Length::Fixed(l.block_w));
     let mut decor_rows: Vec<DecorRow> = Vec::new();
+    // 先统一算出所有标题的字号与宽度，让流程图标落在同一列
+    let title_pad = 52.0 * s;
+    let title_avail = (l.block_w - 2.0 * title_pad).max(60.0);
+    let title_metrics: Vec<(f32, f32)> = app
+        .boot_steps
+        .iter()
+        .map(|r| {
+            let ts = fit_size(&r.name, 20.0 * s, 11.5 * s, title_avail);
+            (ts, est_text_width(&r.name, ts))
+        })
+        .collect();
+    let max_title_w = title_metrics
+        .iter()
+        .map(|&(_, w)| w)
+        .fold(0.0f32, f32::max);
+    let icon_r = 8.5 * s;
+    let icon_cx = l.block_x + l.block_w * 0.5 - max_title_w * 0.5 - 9.0 * s - icon_r;
     for (i, r) in app.boot_steps.iter().enumerate() {
         let item_y = l.list_top + i as f32 * l.stride - scroll_off;
         let cy = item_y + l.title_h * 0.5;
@@ -166,19 +183,13 @@ pub fn view(app: &App) -> Element<'_, Message> {
             StepState::Pending => (BOOT_TITLE_PEND, BOOT_TITLE_PEND, Some("等待执行".to_string())),
         };
 
-        // 左右各留 56s 对称空间，保证标题居中；左侧空间放「勾/叉 + 图标」
-        let title_pad = 56.0 * s;
-        let title_avail = (l.block_w - 2.0 * title_pad).max(60.0);
-        let title_size = fit_size(&r.name, 22.0 * s, 12.5 * s, title_avail);
-        let title_w = est_text_width(&r.name, title_size);
-        let title_left = l.block_x + (l.block_w - title_w) * 0.5;
+        let title_size = title_metrics.get(i).map(|&(ts, _)| ts).unwrap_or(20.0 * s);
         let visible = cy > l.list_top - l.title_h && cy < l.list_top + l.viewport_h + l.title_h;
         if visible {
             decor_rows.push(DecorRow {
                 cy,
                 icon: match_step_icon(&r.name),
                 state: r.state,
-                title_left,
             });
         }
         let title_row = container(
@@ -194,7 +205,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::Center);
 
         let status_row: Element<'_, Message> = if let Some(st) = status {
-            let size = 13.0 * s;
+            let size = 12.0 * s;
             container(
                 text(st)
                     .size(size)
@@ -268,6 +279,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         s,
         block_x: l.block_x,
         block_w: l.block_w,
+        icon_cx,
         rows: decor_rows,
         seps,
     };
@@ -286,7 +298,7 @@ fn running_cmd_line<'a>(
     l: &BootLayout,
     s: f32,
 ) -> Element<'a, Message> {
-    let size = 13.0 * s;
+    let size = 12.0 * s;
     let line = move |body: String, color: Color| -> Element<'a, Message> {
         container(
             text(body)
@@ -377,13 +389,13 @@ struct DecorRow {
     cy: f32,
     icon: BootIcon,
     state: StepState,
-    title_left: f32,
 }
 
 struct BootDecor {
     s: f32,
     block_x: f32,
     block_w: f32,
+    icon_cx: f32,
     rows: Vec<DecorRow>,
     seps: Vec<f32>,
 }
@@ -405,10 +417,10 @@ impl canvas::Program<Message> for BootDecor {
 
         for row in &self.rows {
             let cy = row.cy;
-            // 对勾/红叉固定在这一行的最左侧；流程图标紧贴居中标题左侧
+            // 对勾/红叉固定在这一行的最左侧；所有流程图标统一对齐到同一列
             let cx = self.block_x + 10.0 * s;
             let icon_r = 8.5 * s;
-            let icon_cx = row.title_left - 9.0 * s - icon_r;
+            let icon_cx = self.icon_cx;
 
             match row.state {
                 StepState::Done => {
@@ -507,8 +519,8 @@ fn draw_boot_icon(frame: &mut Frame, icon: BootIcon, c: Point, r: f32, color: Co
         BootIcon::Tools => {
             // 扳手：斜向手柄 + 开口扳头
             let t = r * 0.20;
-            let (x1, y1) = (c.x - r * 0.78, c.y + r * 0.78);
-            let (x2, y2) = (c.x + r * 0.28, c.y - r * 0.28);
+            let (x1, y1) = (c.x - r * 0.89, c.y + r * 0.89);
+            let (x2, y2) = (c.x + r * 0.17, c.y - r * 0.17);
             let dx = x2 - x1;
             let dy = y2 - y1;
             let len = (dx * dx + dy * dy).sqrt().max(1.0);
@@ -522,9 +534,9 @@ fn draw_boot_icon(frame: &mut Frame, icon: BootIcon, c: Point, r: f32, color: Co
                     Point::new(x1 - nx, y1 - ny),
                 ],
             );
-            let head = Point::new(c.x + r * 0.42, c.y - r * 0.42);
+            let head = Point::new(c.x + r * 0.31, c.y - r * 0.31);
             frame.fill(&canvas::Path::circle(head, r * 0.58), color);
-            let jaw = Point::new(c.x + r * 0.72, c.y - r * 0.72);
+            let jaw = Point::new(c.x + r * 0.61, c.y - r * 0.61);
             frame.fill(&canvas::Path::circle(jaw, r * 0.34), BOOT_BG);
         }
         BootIcon::Driver => {
