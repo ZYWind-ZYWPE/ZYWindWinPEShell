@@ -90,30 +90,31 @@ pub fn mix_white(c: Color, t: f32) -> Color {
  *   首项左上角 y=5 physical = 3.33 logical；文字顶距 77 physical = 51.33 logical；
  *   名称默认 9pt = 12 logical，单行高 26 physical，长名在 76 logical 内折成两行。
  * 图标：Windows 48 logical 图标画布自带内边距，而本项目的矢量描边图标会画满整个方框，
- * 同尺寸会显得偏大；这里按用户反馈收紧到 44 logical，并用 ICON_TOP/GAP 把它居中在
- * Windows 原来的图标矩形中心，名称起点仍严格停在 51.33 logical。 */
-pub const DESK_ICON: f32 = 44.0;          // 矢量图标实际绘制边长（略小于 Windows 48 画布）
+ * 同尺寸会显得偏大；这里按用户反馈收紧到 40 logical，并用 ICON_TOP/GAP 把它居中在
+ * Windows 原来的图标矩形中心，名称起点仍停在 51.33 logical。
+ * 名称：按反馈再缩小到 10 logical，行高 16；最多两行、每行约 6 个汉字，逐行独立居中。 */
+pub const DESK_ICON: f32 = 40.0;          // 矢量图标实际绘制边长（略小于 Windows 48 画布）
 pub const DESK_ITEM_W: f32 = 76.0;        // 单格宽 / 水平节距（114 physical @150%）
 pub const DESK_ITEM_H: f32 = 296.0 / 3.0; // 单格高 / 垂直节距 98.67（148 physical @150%）
-pub const DESK_FONT: f32 = 12.0;          // 名称字号（Windows 默认 9pt）
-pub const DESK_LINE_H: f32 = 17.0;        // 名称行高（单行 26 physical ≈ 17 logical）
-pub const DESK_LABEL_H: f32 = 34.0;       // 名称占位（最多两行，超出裁掉）
-pub const DESK_LABEL_GAP: f32 = 4.0;      // 图标下沿到名称顶部的间隙（补足缩短的图标，名称仍从 51.33 开始）
-pub const DESK_ICON_TOP: f32 = 10.0 / 3.0;// 格顶到图标顶（让 44 图标中心仍在 25.33 logical）
+pub const DESK_FONT: f32 = 10.0;          // 名称字号（缩小后的桌面标签）
+pub const DESK_LINE_H: f32 = 16.0;        // 名称行高
+pub const DESK_LABEL_H: f32 = 32.0;       // 名称占位（最多两行，超出裁掉）
+pub const DESK_LABEL_CHARS: usize = 6;    // 每行最多字符数（10px 字号在 76 格宽内留两边余量）
+pub const DESK_LABEL_GAP: f32 = 6.0;      // 图标下沿到名称顶部的间隙（补足缩短的图标，名称仍从 51.33 开始）
+pub const DESK_ICON_TOP: f32 = 16.0 / 3.0;// 格顶到图标顶（让 40 图标中心仍在 25.33 logical）
 pub const DESK_PAD_X: f32 = 0.0;          // 桌面左边距（Windows 首列贴边 x=0）
 pub const DESK_PAD_Y: f32 = 10.0 / 3.0;   // 桌面顶距（Windows 首项 y=5 physical）
 
 /* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。
  * 高度不是固定值 —— 见下方 bar_h_for()：按**逻辑屏高**实时算。
- * 1080 逻辑高（含 4K@200%）仍是 40px，和高刷 / 高分屏比例一致；
- * 4K@100%（2160 逻辑高）拉到 64px，否则任务栏在高分屏上细得像一条线。 */
-pub const BAR_H: f32 = 48.0;          // 任务栏基准高（1080 逻辑高下的值）
+ * 1080 逻辑高（含 4K@200%）为 40px；4K@100%（2160 逻辑高）拉到 64px，
+ * 避免高分屏上过细，同时保持比之前 48px 基准更轻薄的观感。 */
+pub const BAR_H: f32 = 40.0;          // 任务栏基准高（1080 逻辑高下的值）
 pub const BAR_H_REF: f32 = 1080.0;    // 基准屏高
 pub const BAR_H_GAIN: f32 = 24.0;     // 屏高每超出基准 1 倍，任务栏加多少
-pub const BAR_H_MAX: f32 = 78.0;      // 上限（再大就成「厚边」了）
+pub const BAR_H_MAX: f32 = 64.0;      // 上限（再大就成「厚边」了）
 /* 「设计基准高」：托盘各格宽、图标边长、字号都是按 40px 栏高画的。
- * 现在基准高提到 46，内容也必须按 46/40 一起放大，否则栏变高了、图标还是原来
- * 那么小，看着空。所以 BarMetrics 的 k 用 h / BAR_DESIGN_H（**不是** h / BAR_H）。 */
+ * BarMetrics 的 k 用 h / BAR_DESIGN_H，栏变高/变矮时内容等比跟随。 */
 pub const BAR_DESIGN_H: f32 = 40.0;
 #[allow(dead_code)] // 仅作为「田」占格比例的设计基准（实际尺寸由 BarMetrics 派生）
 pub const START_W: f32 = 40.0;       // 开始按钮宽（= 任务栏基准高）

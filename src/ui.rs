@@ -40,7 +40,7 @@ use iced::advanced::widget::{self, operation::Operation, tree::Tree, Widget};
 use iced::advanced::{mouse, renderer, Clipboard, Shell};
 use iced::widget::button::Style as BtnStyle;
 use iced::widget::container::Style as CtStyle;
-use iced::widget::text::{LineHeight, Style as TxStyle, Wrapping};
+use iced::widget::text::{LineHeight, Style as TxStyle};
 
 use crate::icons::{Icon, IconItem};
 use crate::tools::StepState;
@@ -961,23 +961,33 @@ fn build_desktop(app: &App) -> Element<'_, Message> {
                 Length::Fixed(grid.icon),
                 Length::Fixed(grid.icon),
             );
-            // 图标 + 名称顶对齐（Windows 桌面项：图标位图顶距 1.33 logical，
-            // 名称紧贴图标下沿、最多两行，超出由固定高度裁掉）。
+            // 图标 + 名称顶对齐（Windows 桌面项：名称起点固定 51.33 logical）。
+            // 名称按字符拆成最多两行，每行是独立 Text 并在列/容器里双重居中：
+            // iced 的折行段落只对齐整块边界，第二行会贴左，所以不交给 wrapping。
             // 图标中心与图标层 cell_center() 严格同源。
-            let label = container(
-                text(it.name.clone())
-                    .size(grid.font)
-                    .line_height(LineHeight::Absolute(iced::Pixels(DESK_LINE_H)))
-                    .wrapping(Wrapping::WordOrGlyph)
-                    .width(Length::Fill)
-                    .align_x(Alignment::Center)
-                    .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
-            )
-            .width(Length::Fill)
-            .height(Length::Fixed(grid.label_h))
-            .align_x(Alignment::Center)
-            .align_y(Alignment::Start)
-            .clip(true);
+            let (line1, line2) = layout::desktop_label_lines(&it.name, DESK_LABEL_CHARS);
+            let mut lines = column![text(line1)
+                .size(grid.font)
+                .line_height(LineHeight::Absolute(iced::Pixels(DESK_LINE_H)))
+                .align_x(Alignment::Center)
+                .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() })]
+            .spacing(0.0)
+            .align_x(Alignment::Center);
+            if let Some(line2) = line2 {
+                lines = lines.push(
+                    text(line2)
+                        .size(grid.font)
+                        .line_height(LineHeight::Absolute(iced::Pixels(DESK_LINE_H)))
+                        .align_x(Alignment::Center)
+                        .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
+                );
+            }
+            let label = container(lines)
+                .width(Length::Fill)
+                .height(Length::Fixed(grid.label_h))
+                .align_x(Alignment::Center)
+                .align_y(Alignment::Start)
+                .clip(true);
             let content = container(
                 column![slot, label]
                     .spacing(grid.icon_gap)

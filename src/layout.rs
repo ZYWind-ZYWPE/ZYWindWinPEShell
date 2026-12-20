@@ -132,6 +132,28 @@ pub fn grid_extent(grid: &DeskGrid) -> (f32, f32) {
     (w, h)
 }
 
+/// 桌面图标名称拆行：最多两行、每行不超过 `max_chars` 个字符。
+/// 超出一行但不超过两行容量时左右均分（8 字 → 4+4），超过两行容量时第二行末尾省略。
+/// UI 逐行渲染为独立 Text 并水平居中，避免 iced 折行段落第二行贴左的问题。
+pub fn desktop_label_lines(name: &str, max_chars: usize) -> (String, Option<String>) {
+    let cap = max_chars.max(2);
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= cap {
+        return (name.to_string(), None);
+    }
+    if chars.len() <= cap * 2 {
+        let first = (chars.len() + 1) / 2;
+        (
+            chars[..first].iter().collect(),
+            Some(chars[first..].iter().collect()),
+        )
+    } else {
+        let mut second: String = chars[cap..cap * 2 - 1].iter().collect();
+        second.push('…');
+        (chars[..cap].iter().collect(), Some(second))
+    }
+}
+
 /// 网格能放下的图标总数（含列优先展开后的全部格子）
 pub fn grid_capacity(grid: &DeskGrid) -> usize {
     grid.cols * grid.rows
@@ -153,11 +175,11 @@ mod tests {
             (800.0, 600.0, 40.0),
         ] {
             let g = desk_grid(w, h, bar, 9);
-            assert_eq!((g.icon, g.font), (44.0, 12.0), "{w}x{h} 图标/字号");
+            assert_eq!((g.icon, g.font), (40.0, 10.0), "{w}x{h} 图标/字号");
             assert_eq!((g.cell_w, g.cell_h), (76.0, 296.0 / 3.0), "{w}x{h} 网格节距");
             assert_eq!((g.h_gap, g.v_gap), (0.0, 0.0));
             assert_eq!((g.pad_x, g.pad_y), (0.0, 10.0 / 3.0));
-            assert_eq!(g.label_h, 34.0);
+            assert_eq!(g.label_h, 32.0);
         }
     }
 
@@ -184,6 +206,23 @@ mod tests {
                 assert!((y1 - y0).abs() < 0.001, "{w}x{h} 第二列首项回到顶部");
             }
         }
+    }
+
+    #[test]
+    fn desktop_labels_split_evenly_into_two_centered_lines() {
+        assert_eq!(desktop_label_lines("我的电脑", 6), ("我的电脑".into(), None));
+        assert_eq!(
+            desktop_label_lines("竹影清风备份还原", 6),
+            ("竹影清风".into(), Some("备份还原".into()))
+        );
+        assert_eq!(
+            desktop_label_lines("驱动总裁网卡版", 6),
+            ("驱动总裁".into(), Some("网卡版".into()))
+        );
+        let (l1, l2) = desktop_label_lines("一二三四五六七八九十十一十二", 6);
+        assert_eq!(l1.chars().count(), 6);
+        let l2 = l2.unwrap();
+        assert!(l2.chars().count() <= 6 && l2.ends_with('…'));
     }
 
     #[test]
