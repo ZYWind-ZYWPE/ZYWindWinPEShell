@@ -39,7 +39,7 @@ ZYWindWinPEShell is a **single-file, fully self-drawn, config-externalized** alt
 
 ## Features
 
-- **Boot loading screen** — Deep-gray single-step view: shows only the current executing step title (with a green check when done), one fixed line below it that scrolls long commands horizontally (short commands display in full), and a bottom copyright line; scales cleanly across resolutions.
+- **Boot loading screen** — Deep-gray vertical step list modeled after EasyU: shows every `Boot.ini` step, ticks each item green when done (red cross on failure), highlights the running step, and reserves one fixed line under it where long commands wrap and scroll vertically line by line; the whole list scrolls vertically to follow the active step when it overflows, with a bottom copyright line and resolution-adaptive scaling.
 - **Self-drawn desktop** — Borderless fullscreen window with DPI awareness; 9 fixed vector-icon shortcuts on a Windows-metric desktop grid (76×98.67 px logical cell pitch, 40 px vector icons, 11.5 px labels with balanced two-line centered wrapping). The grid flows top-to-bottom column-first like Explorer: each column is filled as far as vertical space allows before wrapping to the next column (vertical pitch may compress slightly from 98.67 to no less than 94 logical px when that avoids an early wrap); the last column uses the remaining icons. Each icon's target exe is mapped by `Desktop.ini` index.
 - **Hardware panel (top-right)** — CPU model & cores, motherboard model / vendor / firmware / boot mode, RAM total & per-slot SMBIOS info, disk model / capacity / partition style / bus type; all via Win32 registry, SMBIOS and `DeviceIoControl` (no WMI). Includes 10-accent theme palette, credits, and a Breeze10 `Go →` entry.
 - **Taskbar** — Start button, running-window buttons with real extracted exe icons (click switch/minimize/restore, right-click close via `WM_CLOSE`); height stays at a normal 44px across 480–1440 logical heights (never shrinks on low-resolution screens) and grows smoothly to 52px for 4K logical heights (2160); all metrics scale from it.
@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-12,847 lines of Rust incl. `build.rs`; 33 unit tests.
+13,009 lines of Rust incl. `build.rs`; 33 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -187,8 +187,8 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf (NOT in repo, see res/font/README.md)
 └─ src/
-   ├─ main.rs      (1323)   # entry, App state, Message/update, subscriptions, window setup, debug window size
-   ├─ boot.rs       (247)   # boot loading screen (single-step title, scrolling command, copyright)
+   ├─ main.rs      (1332)   # entry, App state, Message/update, subscriptions, window setup, debug window size
+   ├─ boot.rs       (400)   # boot loading screen (vertical step list, ticks, vertical command scroll)
    ├─ ui.rs        (2975)   # desktop, taskbar, Start menu, popups
    ├─ icons.rs      (797)   # vector icon library (24×24 stroke style, canvas paths)
    ├─ sys.rs       (2459)   # paths, processes, volume, network, IME, window enum, COM, logs, power

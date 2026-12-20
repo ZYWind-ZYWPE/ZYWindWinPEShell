@@ -99,8 +99,10 @@ pub struct App {
     /// 加载步骤列表（显示名 + 状态 + 本步真实命令行），加载界面按此渲染
     /// 「正在执行 / 等待执行」两个命令框（内容全部来自 Boot.ini，无占位文案）
     pub boot_steps: Vec<tools::BootStepUi>,
-    /// 启动界面命令行横向滚动累计时间（秒）；切换命令时归零
+    /// 启动界面命令行滚动累计时间（秒）；切换命令时归零
     pub boot_scroll_t: f32,
+    /// 启动界面步骤列表当前纵向滚动偏移（平滑跟随当前步骤）
+    pub boot_scroll_y: f32,
     pub start_open: bool,
     pub theme_menu_open: bool,
     /// 输入法列表浮层（托盘语言格点击展开）
@@ -230,6 +232,7 @@ impl Default for App {
                 })
                 .collect(),
             boot_scroll_t: 0.0,
+            boot_scroll_y: 0.0,
             start_open: false,
             theme_menu_open: false,
             ime_open: false,
@@ -876,9 +879,15 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             app.rail_anim_last = Some(now);
             let dt = now.duration_since(last).as_secs_f32().clamp(0.0, 0.05);
 
-            // 启动界面：命令行横向滚动时钟
+            // 启动界面：命令行上下翻行时钟 + 步骤列表平滑纵向跟随
             if app.phase == Phase::Boot {
                 app.boot_scroll_t += dt;
+                let target = crate::boot::scroll_target(app);
+                let k = (dt * 10.0).clamp(0.0, 1.0);
+                app.boot_scroll_y += (target - app.boot_scroll_y) * k;
+                if (target - app.boot_scroll_y).abs() < 0.5 {
+                    app.boot_scroll_y = target;
+                }
             }
 
             // 左列图标悬停胶囊：展开 160ms / 收起 130ms
