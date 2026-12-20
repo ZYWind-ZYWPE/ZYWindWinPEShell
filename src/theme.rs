@@ -92,13 +92,13 @@ pub fn mix_white(c: Color, t: f32) -> Color {
  * 图标：Windows 48 logical 图标画布自带内边距，而本项目的矢量描边图标会画满整个方框，
  * 同尺寸会显得偏大；这里按用户反馈收紧到 40 logical，并用 ICON_TOP/GAP 把它居中在
  * Windows 原来的图标矩形中心，名称起点仍停在 51.33 logical。
- * 名称：按反馈再缩小到 10 logical，行高 16；最多两行、每行约 6 个汉字，逐行独立居中。 */
+ * 名称：按反馈定在 11 logical，行高 17；最多两行、每行约 6 个汉字，逐行独立居中。 */
 pub const DESK_ICON: f32 = 40.0;          // 矢量图标实际绘制边长（略小于 Windows 48 画布）
 pub const DESK_ITEM_W: f32 = 76.0;        // 单格宽 / 水平节距（114 physical @150%）
 pub const DESK_ITEM_H: f32 = 296.0 / 3.0; // 单格高 / 垂直节距 98.67（148 physical @150%）
-pub const DESK_FONT: f32 = 10.0;          // 名称字号（缩小后的桌面标签）
-pub const DESK_LINE_H: f32 = 16.0;        // 名称行高
-pub const DESK_LABEL_H: f32 = 32.0;       // 名称占位（最多两行，超出裁掉）
+pub const DESK_FONT: f32 = 11.0;          // 名称字号
+pub const DESK_LINE_H: f32 = 17.0;        // 名称行高
+pub const DESK_LABEL_H: f32 = 34.0;       // 名称占位（最多两行，超出裁掉）
 pub const DESK_LABEL_CHARS: usize = 6;    // 每行最多字符数（10px 字号在 76 格宽内留两边余量）
 pub const DESK_LABEL_GAP: f32 = 6.0;      // 图标下沿到名称顶部的间隙（补足缩短的图标，名称仍从 51.33 开始）
 pub const DESK_ICON_TOP: f32 = 16.0 / 3.0;// 格顶到图标顶（让 40 图标中心仍在 25.33 logical）

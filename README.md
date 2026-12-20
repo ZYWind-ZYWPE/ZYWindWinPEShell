@@ -39,8 +39,8 @@ ZYWindWinPEShell is a **single-file, fully self-drawn, config-externalized** alt
 
 ## Features
 
-- **Boot loading screen** — Lists every `Boot.ini` step and its real command lines in order, executes and ticks them one by one (pending / running / done / failed), with progress bar and failure summary.
-- **Self-drawn desktop** — Borderless fullscreen window with DPI awareness; 9 fixed vector-icon shortcuts on a Windows-metric desktop grid (76×98.67 px logical cell pitch, 40 px vector icons, 10 px labels with balanced two-line centered wrapping). The grid flows top-to-bottom column-first like Explorer: each column holds as many icons as fit above the taskbar, then wraps to the next column. Each icon's target exe is mapped by `Desktop.ini` index.
+- **Boot loading screen** — Lists every `Boot.ini` step and its real command lines in order, executes and ticks them one by one (pending / running / done / failed), with progress bar and failure summary; the viewport scrolls to keep the current step heading and running command visible on any resolution.
+- **Self-drawn desktop** — Borderless fullscreen window with DPI awareness; 9 fixed vector-icon shortcuts on a Windows-metric desktop grid (76×98.67 px logical cell pitch, 40 px vector icons, 11 px labels with balanced two-line centered wrapping). The grid flows top-to-bottom column-first like Explorer: each column holds as many icons as fit above the taskbar, then wraps to the next column. Each icon's target exe is mapped by `Desktop.ini` index.
 - **Hardware panel (top-right)** — CPU model & cores, motherboard model / vendor / firmware / boot mode, RAM total & per-slot SMBIOS info, disk model / capacity / partition style / bus type; all via Win32 registry, SMBIOS and `DeviceIoControl` (no WMI). Includes 10-accent theme palette, credits, and a Breeze10 `Go →` entry.
 - **Taskbar** — Start button, running-window buttons with real extracted exe icons (click switch/minimize/restore, right-click close via `WM_CLOSE`); height adapts to logical screen height (1080 → 40px, 2160 → 64px, max 64px) and all metrics scale from it.
 - **Taskbar context menu** — Task Manager and Administrator Command Prompt.
@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-12,701 lines of Rust incl. `build.rs`; 29 unit tests.
+12,732 lines of Rust incl. `build.rs`; 29 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -188,7 +188,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf (NOT in repo, see res/font/README.md)
 └─ src/
    ├─ main.rs      (1287)   # entry, App state, Message/update, subscriptions, window setup, debug window size
-   ├─ ui.rs        (3250)   # loading screen, desktop, taskbar, Start menu, popups
+   ├─ ui.rs        (3281)   # loading screen, desktop, taskbar, Start menu, popups
    ├─ icons.rs      (797)   # vector icon library (24×24 stroke style, canvas paths)
    ├─ sys.rs       (2459)   # paths, processes, volume, network, IME, window enum, COM, logs, power
    ├─ tools.rs     (1394)   # Boot.ini / Desktop.ini parsing, actions, external interfaces, 7z
@@ -261,7 +261,7 @@ Without these options the shell still starts as a borderless fullscreen desktop.
 
 - Windows / WinPE only; x64 primary, x86 compiles but not fully tested.
 - Wi-Fi connection requires complete `wlanapi.dll` exports; minimal PEs may list networks only.
-- Desktop icons are fixed to 9 entries; the grid mirrors Windows Explorer metrics (76×98.67 px pitch, 40 px vector icons, 10 px two-line labels, column-first fill) but has no drag-and-drop sorting.
+- Desktop icons are fixed to 9 entries; the grid mirrors Windows Explorer metrics (76×98.67 px pitch, 40 px vector icons, 11 px two-line labels, column-first fill) but has no drag-and-drop sorting.
 - Themes change accent color only, no full light/dark skins.
 - No single-instance protection; launching twice creates two shell processes.
 - `7zextract` decompresses synchronously; large packages take extra time.

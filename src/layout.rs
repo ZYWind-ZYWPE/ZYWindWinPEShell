@@ -175,11 +175,11 @@ mod tests {
             (800.0, 600.0, 40.0),
         ] {
             let g = desk_grid(w, h, bar, 9);
-            assert_eq!((g.icon, g.font), (40.0, 10.0), "{w}x{h} 图标/字号");
+            assert_eq!((g.icon, g.font), (40.0, 11.0), "{w}x{h} 图标/字号");
             assert_eq!((g.cell_w, g.cell_h), (76.0, 296.0 / 3.0), "{w}x{h} 网格节距");
             assert_eq!((g.h_gap, g.v_gap), (0.0, 0.0));
             assert_eq!((g.pad_x, g.pad_y), (0.0, 10.0 / 3.0));
-            assert_eq!(g.label_h, 32.0);
+            assert_eq!(g.label_h, 34.0);
         }
     }
 
