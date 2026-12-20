@@ -678,14 +678,23 @@ pub enum StepState {
     Failed,  // 失败（跳过，不阻断后续）
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum CmdState {
+    Pending,
+    Running,
+    Ok,
+    Failed,
+}
+
 /// 加载界面的一行步骤：显示名 + 状态 + 本步全部命令（**显示文本，来自 Boot.ini**）
-/// + 已执行条数。两个命令框显示的就是这里的真实命令行，不再有占位文案。
+/// + 当前命令下标与每条命令的执行结果（用于命令变绿 / 变红）。
 #[derive(Clone)]
 pub struct BootStepUi {
     pub name: String,
     pub state: StepState,
     pub cmds: Vec<String>,
-    pub done: usize, // 本步已执行完的命令条数（= 当前正在执行那条的下标）
+    pub current: usize,
+    pub results: Vec<CmdState>,
 }
 
 /// 把一步的动作展开成「命令框」要显示的真实命令行。
@@ -705,8 +714,10 @@ pub enum BootMsg {
     Progress(f32, String),
     /// 更新某个步骤的状态（idx 从 0 开始，对应 Boot.ini 的 [Steps] 顺序）
     Step(usize, StepState),
-    /// 更新某个步骤「已执行完的命令条数」（命令框按此显示当前 / 下一条命令）
-    Cmd(usize, usize),
+    /// 某一步的第 j 条命令开始执行
+    CmdStart(usize, usize),
+    /// 某一步的第 j 条命令执行完成（true = 成功，false = 失败）
+    CmdResult(usize, usize, bool),
     Fail(String),
     Finished,
 }
@@ -726,7 +737,6 @@ pub fn run_boot_steps(tx: Sender<BootMsg>) {
     for (i, step) in steps.iter().enumerate() {
         let idx = i + 1;
         let _ = tx.send(BootMsg::Step(i, StepState::Running));
-        let _ = tx.send(BootMsg::Cmd(i, 0));
         sys::log("INFO", &format!("[STEP {}/{}] {} 开始", idx, total, step.name));
 
         let ok = exec_step(step, &tx, i);
@@ -763,11 +773,9 @@ const CMD_DELAY_MS: u64 = 1000;
 
 fn exec_step(step: &BootStepDef, tx: &Sender<BootMsg>, si: usize) -> bool {
     let mut ok = true;
-    let mut n = 0usize; // 已执行完的命令条数
-    let mut failed_at: Option<usize> = None;
 
-    for action in &step.actions {
-        let _ = tx.send(BootMsg::Cmd(si, n));
+    for (j, action) in step.actions.iter().enumerate() {
+        let _ = tx.send(BootMsg::CmdStart(si, j));
         let pass = match action {
             StepAction::Run(raw) => {
                 let line = resolve_pe_cmd(raw);
@@ -776,6 +784,7 @@ fn exec_step(step: &BootStepDef, tx: &Sender<BootMsg>, si: usize) -> bool {
             StepAction::Ext(raw) => exec_ext_cmd(raw, tx),
             StepAction::RunAllIni => load_external_tools(tx),
         };
+        let _ = tx.send(BootMsg::CmdResult(si, j, pass));
         if !pass {
             let what = match action {
                 StepAction::Run(s) | StepAction::Ext(s) => s.clone(),
@@ -783,17 +792,10 @@ fn exec_step(step: &BootStepDef, tx: &Sender<BootMsg>, si: usize) -> bool {
             };
             let _ = tx.send(BootMsg::Fail(format!("步骤[{}] 命令失败: {}", step.name, what)));
             ok = false;
-            if failed_at.is_none() {
-                failed_at = Some(n);
-            }
         }
-        n += 1;
-        let _ = tx.send(BootMsg::Cmd(si, n));
         std::thread::sleep(Duration::from_millis(CMD_DELAY_MS));
     }
 
-    // 有失败时把显示位置钉在**失败的那条**命令上（而不是最后一条）
-    let _ = tx.send(BootMsg::Cmd(si, failed_at.unwrap_or(n)));
     ok
 }
 

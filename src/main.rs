@@ -224,11 +224,15 @@ impl Default for App {
             boot_fail: Vec::new(),
             boot_steps: tools::load_boot_steps()
                 .iter()
-                .map(|s| tools::BootStepUi {
-                    name: s.name.clone(),
-                    state: StepState::Pending,
-                    cmds: tools::step_display_cmds(s),
-                    done: 0,
+                .map(|s| {
+                    let cmds = tools::step_display_cmds(s);
+                    tools::BootStepUi {
+                        name: s.name.clone(),
+                        state: StepState::Pending,
+                        cmds: cmds.clone(),
+                        current: 0,
+                        results: vec![tools::CmdState::Pending; cmds.len()],
+                    }
                 })
                 .collect(),
             boot_scroll_t: 0.0,
@@ -455,12 +459,24 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
                                 app.boot_scroll_t = 0.0;
                             }
                         }
-                        BootMsg::Cmd(idx, n) => {
+                        BootMsg::CmdStart(idx, j) => {
                             if let Some(row) = app.boot_steps.get_mut(idx) {
-                                if row.done != n {
-                                    app.boot_scroll_t = 0.0;
+                                row.current = j;
+                                if let Some(r) = row.results.get_mut(j) {
+                                    *r = tools::CmdState::Running;
                                 }
-                                row.done = n;
+                                app.boot_scroll_t = 0.0;
+                            }
+                        }
+                        BootMsg::CmdResult(idx, j, ok) => {
+                            if let Some(row) = app.boot_steps.get_mut(idx) {
+                                if let Some(r) = row.results.get_mut(j) {
+                                    *r = if ok {
+                                        tools::CmdState::Ok
+                                    } else {
+                                        tools::CmdState::Failed
+                                    };
+                                }
                             }
                         }
                         BootMsg::Fail(s) => {

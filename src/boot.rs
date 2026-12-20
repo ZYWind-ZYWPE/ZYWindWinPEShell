@@ -17,7 +17,7 @@ use iced::widget::{column, container, text, Space};
 use iced::{Color, Element, Length, Point, Rectangle, Renderer, Size, Theme};
 
 use crate::fonts;
-use crate::tools::StepState;
+use crate::tools::{BootStepUi, CmdState, StepState};
 use crate::ui::slide_box;
 use crate::App;
 use crate::Message;
@@ -34,7 +34,7 @@ const BOOT_LINE: Color = Color::from_rgb(0.2588, 0.2667, 0.2824); // #424448
 const BOOT_FAIL: Color = Color::from_rgb(0.8784, 0.3255, 0.3255); // #E05353
 const BOOT_OK: Color = Color::from_rgb(0.2471, 0.7961, 0.3451); // #3FCB58
 
-const COPYRIGHT: &str = "竹影清风制作 · 竹影清风属于 FirTeam · 最终版权归竹影清风所有";
+const COPYRIGHT: &str = "Copyright © 2026 竹影清风 (FirTeam). All Rights Reserved.";
 
 struct BootLayout {
     s: f32,
@@ -132,13 +132,12 @@ pub fn view(app: &App) -> Element<'_, Message> {
 
     let mut list = column![].spacing(0.0).width(Length::Fixed(l.block_w));
     for (i, r) in app.boot_steps.iter().enumerate() {
-        let (t_color, c_color, status, failed) = match r.state {
-            StepState::Running => (BOOT_TITLE_RUN, BOOT_CMD, None, false),
-            StepState::Done => (BOOT_TITLE_DONE, BOOT_DIM, Some("完成".to_string()), false),
-            StepState::Failed => (BOOT_FAIL, BOOT_FAIL, Some("执行失败".to_string()), true),
-            StepState::Pending => (BOOT_TITLE_PEND, BOOT_TITLE_PEND, Some("等待执行".to_string()), false),
+        let (t_color, c_color, status) = match r.state {
+            StepState::Running => (BOOT_TITLE_RUN, BOOT_CMD, None),
+            StepState::Done => (BOOT_TITLE_DONE, BOOT_DIM, Some("完成".to_string())),
+            StepState::Failed => (BOOT_FAIL, BOOT_FAIL, Some("执行失败".to_string())),
+            StepState::Pending => (BOOT_TITLE_PEND, BOOT_TITLE_PEND, Some("等待执行".to_string())),
         };
-        let _ = c_color;
 
         let title_size = fit_size(&r.name, 24.0 * s, 13.0 * s, l.content_w - 4.0 * s);
         let title_row = container(
@@ -166,47 +165,9 @@ pub fn view(app: &App) -> Element<'_, Message> {
             .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 0.0, left: l.indent })
             .into()
         } else {
-            // 正在执行：固定一行高度，长命令自动折行后逐行向上滚动
-            let cmd = current_cmd(r);
-            let size = 15.5 * s;
-            let lines = wrap_cmd(&cmd, size, l.content_w);
-            let body: Element<'_, Message> = if lines.len() <= 1 {
-                text(lines.first().cloned().unwrap_or_default())
-                    .size(size)
-                    .font(fonts::regular())
-                    .style(move |_| TxStyle { color: Some(c_color), ..Default::default() })
-                    .into()
-            } else {
-                let count = lines.len();
-                let hold = 0.42f32;
-                let slide_t = 0.18f32;
-                let period = hold + slide_t;
-                let t = app.boot_scroll_t.max(0.0);
-                let idx = ((t / period).floor() as usize) % count;
-                let phase = t - idx as f32 * period;
-                let frac = if phase > hold {
-                    ((phase - hold) / slide_t).clamp(0.0, 1.0)
-                } else {
-                    0.0
-                };
-                let frac = frac * frac * (3.0 - 2.0 * frac);
-                let dy = -((idx as f32 + frac) * l.status_h);
-                let mut ticker = column![].spacing(0.0).width(Length::Fixed(l.content_w));
-                for ln in lines.iter().chain(lines.first().into_iter()) {
-                    ticker = ticker.push(
-                        container(
-                            text(ln.clone())
-                                .size(size)
-                                .font(fonts::regular())
-                                .style(move |_| TxStyle { color: Some(c_color), ..Default::default() }),
-                        )
-                        .width(Length::Fill)
-                        .height(Length::Fixed(l.status_h))
-                        .align_y(Alignment::Center),
-                    );
-                }
-                slide_box(l.content_w, l.status_h, 0.0, dy, true, ticker).into()
-            };
+            // 正在执行：固定一行高度；命令成功变绿、失败变红；
+            // 切换命令时旧命令向上滑出、新命令从下方滑入；长命令折行后逐行上下滚动
+            let body = running_cmd_line(app, r, &l, s);
             container(body)
                 .width(Length::Fill)
                 .height(Length::Fixed(l.status_h))
@@ -227,7 +188,6 @@ pub fn view(app: &App) -> Element<'_, Message> {
                 Length::Fixed(1.0 + 12.0 * s),
             ));
         }
-        let _ = failed;
     }
 
     let list_slide: Element<'_, Message> =
@@ -282,14 +242,97 @@ pub fn view(app: &App) -> Element<'_, Message> {
     iced::widget::stack![bg, page].width(Length::Fill).height(Length::Fill).into()
 }
 
-/// 当前正在执行的命令行。exec_step 在每条动作开始前上报下标；
-/// 一条命令刚执行完（下标 == 条数）时仍停在最后一条，避免这一行突然变空。
-fn current_cmd(r: &crate::tools::BootStepUi) -> String {
+/// 正在执行步骤的一行命令槽位：
+///   · 执行中 = 浅色；成功 = 绿色；失败 = 红色
+///   · 切换命令：0.18 秒垂直滚动（旧命令上滑、新命令下进）
+///   · 长命令自动折行后逐行上下滚动
+fn running_cmd_line<'a>(
+    app: &App,
+    r: &BootStepUi,
+    l: &BootLayout,
+    s: f32,
+) -> Element<'a, Message> {
+    let size = 15.5 * s;
+    let line = move |body: String, color: Color| -> Element<'a, Message> {
+        container(
+            text(body)
+                .size(size)
+                .font(fonts::regular())
+                .style(move |_| TxStyle { color: Some(color), ..Default::default() }),
+        )
+        .width(Length::Fill)
+        .height(Length::Fixed(l.status_h))
+        .align_y(Alignment::Center)
+        .into()
+    };
+
     if r.cmds.is_empty() {
-        return "正在执行…".to_string();
+        return line("正在执行…".to_string(), BOOT_CMD);
     }
-    let idx = r.done.min(r.cmds.len() - 1);
-    r.cmds[idx].clone()
+    let cur = r.current.min(r.cmds.len() - 1);
+    let state = r.results.get(cur).copied().unwrap_or(CmdState::Running);
+    let cur_color = match state {
+        CmdState::Ok => BOOT_OK,
+        CmdState::Failed => BOOT_FAIL,
+        _ => BOOT_CMD,
+    };
+    let pages = wrap_cmd(&r.cmds[cur], size, l.content_w);
+    let first = pages.first().cloned().unwrap_or_default();
+
+    const TRANS: f32 = 0.18;
+    let t = app.boot_scroll_t.max(0.0);
+
+    // 1) 命令切换过渡
+    if cur > 0 && t < TRANS {
+        let prev_idx = cur - 1;
+        let prev_state = r.results.get(prev_idx).copied().unwrap_or(CmdState::Ok);
+        let prev_color = match prev_state {
+            CmdState::Failed => BOOT_FAIL,
+            CmdState::Ok => BOOT_OK,
+            _ => BOOT_CMD,
+        };
+        let prev_pages = wrap_cmd(&r.cmds[prev_idx], size, l.content_w);
+        let prev_last = prev_pages.last().cloned().unwrap_or_default();
+        let frac = (t / TRANS).clamp(0.0, 1.0);
+        let frac = frac * frac * (3.0 - 2.0 * frac);
+        let content = column![line(prev_last, prev_color), line(first, cur_color)]
+            .spacing(0.0)
+            .width(Length::Fixed(l.content_w));
+        return slide_box(l.content_w, l.status_h, 0.0, -frac * l.status_h, true, content).into();
+    }
+
+    // 2) 单行命令直接显示
+    if pages.len() <= 1 {
+        return line(first, cur_color);
+    }
+
+    // 3) 折行后的长命令逐行上下滚动
+    let page_t = if cur > 0 { (t - TRANS).max(0.0) } else { t };
+    let hold = 0.42f32;
+    let slide_t = 0.18f32;
+    let period = hold + slide_t;
+    let count = pages.len();
+    let idx = ((page_t / period).floor() as usize) % count;
+    let phase = page_t - idx as f32 * period;
+    let frac = if phase > hold {
+        ((phase - hold) / slide_t).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let frac = frac * frac * (3.0 - 2.0 * frac);
+    let mut ticker = column![].spacing(0.0).width(Length::Fixed(l.content_w));
+    for ln in pages.iter().chain(pages.first().into_iter()) {
+        ticker = ticker.push(line(ln.clone(), cur_color));
+    }
+    slide_box(
+        l.content_w,
+        l.status_h,
+        0.0,
+        -((idx as f32 + frac) * l.status_h),
+        true,
+        ticker,
+    )
+    .into()
 }
 
 struct BootDecor {
