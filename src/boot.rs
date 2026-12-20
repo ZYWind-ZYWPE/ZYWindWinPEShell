@@ -53,7 +53,7 @@ struct BootLayout {
 }
 
 fn layout_of(app: &App) -> BootLayout {
-    let s = app.scale.clamp(0.72, 1.6);
+    let s = app.scale.clamp(0.72, 1.3);
     let (vw, vh) = app.view_size();
     let n = app.boot_steps.len().max(1) as f32;
 
@@ -139,7 +139,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
             StepState::Pending => (BOOT_TITLE_PEND, BOOT_TITLE_PEND, Some("等待执行".to_string())),
         };
 
-        let title_size = fit_size(&r.name, 24.0 * s, 13.0 * s, l.content_w - 4.0 * s);
+        let title_size = fit_size(&r.name, 22.0 * s, 12.5 * s, l.content_w - 4.0 * s);
         let title_row = container(
             text(r.name.clone())
                 .size(title_size)
@@ -152,28 +152,28 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 0.0, left: l.indent });
 
         let status_row: Element<'_, Message> = if let Some(st) = status {
-            let size = 15.5 * s;
+            let size = 13.0 * s;
             container(
                 text(st)
                     .size(size)
                     .font(fonts::regular())
+                    .align_x(Alignment::Center)
                     .style(move |_| TxStyle { color: Some(c_color), ..Default::default() }),
             )
             .width(Length::Fill)
             .height(Length::Fixed(l.status_h))
+            .align_x(Alignment::Center)
             .align_y(Alignment::Center)
-            .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 0.0, left: l.indent })
             .into()
         } else {
-            // 正在执行：固定一行高度；命令成功变绿、失败变红；
+            // 正在执行：固定一行高度并水平居中；命令成功变绿、失败变红；
             // 切换命令时旧命令向上滑出、新命令从下方滑入；长命令折行后逐行上下滚动
             let body = running_cmd_line(app, r, &l, s);
             container(body)
                 .width(Length::Fill)
                 .height(Length::Fixed(l.status_h))
-                .align_x(Alignment::Start)
+                .align_x(Alignment::Center)
                 .align_y(Alignment::Center)
-                .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 0.0, left: l.indent })
                 .into()
         };
 
@@ -252,16 +252,18 @@ fn running_cmd_line<'a>(
     l: &BootLayout,
     s: f32,
 ) -> Element<'a, Message> {
-    let size = 15.5 * s;
+    let size = 13.0 * s;
     let line = move |body: String, color: Color| -> Element<'a, Message> {
         container(
             text(body)
                 .size(size)
                 .font(fonts::regular())
+                .align_x(Alignment::Center)
                 .style(move |_| TxStyle { color: Some(color), ..Default::default() }),
         )
         .width(Length::Fill)
         .height(Length::Fixed(l.status_h))
+        .align_x(Alignment::Center)
         .align_y(Alignment::Center)
         .into()
     };
