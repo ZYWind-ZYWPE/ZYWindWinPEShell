@@ -104,14 +104,16 @@ pub const DESK_LABEL_GAP: f32 = 6.0;      // 图标下沿到名称顶部的间�
 pub const DESK_ICON_TOP: f32 = 16.0 / 3.0;// 格顶到图标顶（让 40 图标中心仍在 25.33 logical）
 pub const DESK_PAD_X: f32 = 0.0;          // 桌面左边距（Windows 首列贴边 x=0）
 pub const DESK_PAD_Y: f32 = 10.0 / 3.0;   // 桌面顶距（Windows 首项 y=5 physical）
+pub const DESK_MIN_ROW_STEP: f32 = 94.0;  // 纵向紧凑下限（内容高 87.33 + 呼吸间隙），差一点放不下时允许略压缩，避免过早换列
 
 /* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。
  * 高度不是固定值 —— 见下方 bar_h_for()：按**逻辑屏高**实时算。
- * 1080 逻辑高 44px，4K@100%（2160 逻辑高）68px，低分辨率最低 30px。 */
-pub const BAR_H: f32 = 44.0;          // 任务栏基准高（1080 逻辑高下的值）
-pub const BAR_H_REF: f32 = 1080.0;    // 基准屏高
-pub const BAR_H_GAIN: f32 = 24.0;     // 屏高每超出基准 1 倍，任务栏加多少
-pub const BAR_H_MAX: f32 = 68.0;      // 上限
+ * 480–1440 逻辑高统一保持正常的 44px，不再在低分辨率下缩成 30px；
+ * 超过 1440 后随屏高平滑加到 52px（4K@100%，2160 逻辑高）。 */
+pub const BAR_H: f32 = 44.0;          // 任务栏基准高（低/中分辨率不再缩小）
+pub const BAR_H_REF: f32 = 1440.0;    // 开始向上增长的屏高基准
+pub const BAR_H_GAIN: f32 = 8.0;      // 屏高超出基准 720px 时最多加多少
+pub const BAR_H_MAX: f32 = 52.0;      // 上限
 /* 「设计基准高」：托盘各格宽、图标边长、字号都是按 40px 栏高画的。
  * BarMetrics 的 k 用 h / BAR_DESIGN_H，栏变高/变矮时内容等比跟随。 */
 pub const BAR_DESIGN_H: f32 = 40.0;
@@ -143,15 +145,15 @@ pub const TASK_BTN_GAP: f32 = 4.0;      // 按钮之间间距
  * 这样高分屏（4K@100%，逻辑高 2160）不会出现「栏细、字小、图标挤在一起」的别扭感，
  * 也不会在低分辨率下算得过大 —— 上下限见 BAR_H/BAR_H_MAX。 */
 pub fn bar_h_for(view_h: f32) -> f32 {
-    // 基准 1080 逻辑高 = 44px；低于基准按比例缩小（最低 30px），
-    // 高于基准按屏高增加并封顶 68px。上下都随分辨率连续变化，不再是固定高度。
-    let base = if view_h >= BAR_H_REF {
-        BAR_H + ((view_h - BAR_H_REF) / BAR_H_REF).min(1.0) * BAR_H_GAIN
+    // 低/中分辨率（640×480 到 2560×1440@100%）都保持 44px 正常高度，
+    // 绝不按比例缩到 30px 那种「小细条」；更高屏（4K@100%）再平滑增高到 52px。
+    let extra = if view_h > BAR_H_REF {
+        ((view_h - BAR_H_REF) / 720.0).clamp(0.0, 1.0) * BAR_H_GAIN
     } else {
-        (BAR_H * view_h / BAR_H_REF).max(30.0)
+        0.0
     };
     // 半像素对齐，避免 1px 描边发虚
-    (base.min(BAR_H_MAX) * 2.0).round() / 2.0
+    ((BAR_H + extra).min(BAR_H_MAX) * 2.0).round() / 2.0
 }
 
 /// 任务栏几何：以 40px 为基准的等比放大。
@@ -348,13 +350,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn taskbar_height_adapts_both_below_and_above_reference() {
-        assert!(bar_h_for(480.0) <= bar_h_for(600.0));
-        assert!(bar_h_for(600.0) < bar_h_for(768.0));
-        assert!(bar_h_for(768.0) < bar_h_for(1080.0));
-        assert_eq!(bar_h_for(1080.0), 44.0);
-        assert_eq!(bar_h_for(2160.0), 68.0);
-        assert!(bar_h_for(480.0) >= 30.0);
+    fn taskbar_height_keeps_normal_floor_and_grows_for_4k() {
+        // 低分辨率不再缩成 30px；所有常见分辨率保持 44px 正常高度
+        for h in [480.0, 600.0, 720.0, 768.0, 1066.0, 1080.0, 1440.0] {
+            assert_eq!(bar_h_for(h), 44.0, "屏高 {h} 任务栏不应缩小");
+        }
+        assert_eq!(bar_h_for(2160.0), 52.0);
+        assert!(bar_h_for(1800.0) > 44.0 && bar_h_for(1800.0) < 52.0);
     }
 
     #[test]

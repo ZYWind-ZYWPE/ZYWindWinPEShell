@@ -14,9 +14,10 @@
  *     同样只跟系统 DPI 走（iced 已把逻辑像素折算成物理像素）。
  *     矢量图标按反馈收紧到 44（Windows 48 画布自带内边距，项目描边图标会画满）。
  *  2. 网格从左上角按 Windows 实测偏移铺开（首列贴边、首行顶距 3.33），
- *     每列最多放 floor(可用高 / 节距) 个；放不下才向右开新列。
- *  3. 图标按**列优先**填格：先从上到下填满第一列，再填第二列（与 Windows
- *     桌面自动排列完全一致）。
+ *     每列优先向下填满，真的放不下才向右开新列；若只差一点就放满一列，
+ *     纵向节距可在 [DESK_MIN_ROW_STEP, DESK_ITEM_H] 内略压缩以多放一行。
+ *  3. 图标按**列优先**从上往下填格：先把第一列填到最满，再填下一列（接近 Windows
+ *     桌面自动排列，避免下方还有空间就提前排到第二列）。
  ******************************************************************************/
 
 use crate::theme::*;
@@ -60,12 +61,11 @@ pub fn logical_size(w: u32, h: u32, _scale: f32) -> (f32, f32) {
 /// 计算桌面网格。view_w/view_h 为客户区逻辑尺寸，bar_h 为任务栏高，
 /// count 为桌面图标总数（只用于把网格横向列数钳到实际需要的列数）。
 pub fn desk_grid(view_w: f32, view_h: f32, bar_h: f32, count: usize) -> DeskGrid {
-    // 横向列数 = 向上取整(图标数 / 每列可放行数)，不按宽度拉伸 Windows 固定 DIP 节距；
-    // 高分辨率通过「一列放更多/更少行」自然重排，见下方 rows 计算。
+    // 列优先填满：每列尽量向下塞到紧凑下限；真的放不下才开新列。
+    // 高分辨率通过「一列放更多行」自然重排，见下方 rows / cols 计算。
     let _ = view_w;
     // 全部为 Windows 实测逻辑常量，不随分辨率缩放（DPI 由 iced 统一折算）。
     let cell_w = DESK_ITEM_W;
-    let cell_h = DESK_ITEM_H;
     let h_gap = 0.0;
     let v_gap = 0.0;
     let pad_x = DESK_PAD_X;
@@ -78,15 +78,17 @@ pub fn desk_grid(view_w: f32, view_h: f32, bar_h: f32, count: usize) -> DeskGrid
 
     // 可用高：扣掉任务栏与上下顶距；横向按 Windows 网格节距从左贴边铺开。
     let avail_h = (view_h - bar_h - pad_y * 2.0).max(1.0);
-    let fit_rows = (avail_h / cell_h).floor().max(1.0) as usize;
-
-    // 列优先填格：每列最多 fit_rows 个，先竖着填满第一列，再向右开列。
-    let rows = fit_rows.min(count.max(1)).clamp(1, 64);
+    // 优先向下填满：先按紧凑下限算出最多能放几行；只有当可用高足够时，
+    // 才从标准节距 98.67 轻微压缩到 94~98.67 之间来多塞一行，避免「下面还有
+    // 空隙却提前换到第二列」。减到 94 以下就不硬塞，保证图标与文字不贴撞。
+    let wanted_rows = (avail_h / DESK_MIN_ROW_STEP).floor().max(1.0) as usize;
+    let rows = wanted_rows.min(count.max(1)).clamp(1, 64);
     let cols = if count == 0 {
         1
     } else {
         ((count + rows - 1) / rows).clamp(1, 64)
     };
+    let cell_h = (avail_h / rows as f32).min(DESK_ITEM_H).max(DESK_MIN_ROW_STEP);
 
     let mut cells = [(0.0f32, 0.0f32); 64];
     for i in 0..count.min(64) {
@@ -191,11 +193,11 @@ mod tests {
         for (w, h, want_cols, want_rows) in [
             (1706.0, 1066.0, 1usize, 9usize), // 全屏高：9 个一列
             (1366.0, 768.0, 2, 7),             // 一列能放 7 个：7 + 2
-            (1280.0, 720.0, 2, 6),             // 一列 6 个：6 + 3
+            (1280.0, 720.0, 2, 6),             // 任务栏 60 高时一列 6 个：6 + 3
             (1024.0, 768.0, 2, 7),
             (800.0, 600.0, 2, 5),              // 一列 5 个：5 + 4
             (640.0, 480.0, 3, 4),              // 一列 4 个：4 + 4 + 1
-            (640.0, 360.0, 5, 2),              // 任务栏 60 高时一列 2 个：2×4 + 1
+            (640.0, 360.0, 3, 3),              // 节距略压到 97.78：3 列各 3 个，避免差 2px 就只剩 2 行
         ] {
             let g = desk_grid(w, h, 60.0, 9);
             assert_eq!((g.cols, g.rows), (want_cols, want_rows), "{w}x{h} 列优先行列");
@@ -216,10 +218,10 @@ mod tests {
         // 使用当前任务栏动态高度（不是固定 bar 值）回归五种常见分辨率：
         // 高分辨率一列放下更多，低分辨率自动换列，每格都不得溢出可用区域。
         for (w, h, want_cols, want_rows) in [
-            (640.0, 480.0, 3usize, 4usize),
-            (800.0, 600.0, 2, 5),
-            (1280.0, 720.0, 2, 6),
-            (1366.0, 768.0, 2, 7),
+            (640.0, 480.0, 3usize, 4usize), // 4 + 4 + 1，第一列先向下填满
+            (800.0, 600.0, 2, 5),           // 5 + 4
+            (1280.0, 720.0, 2, 7),          // 轻微压缩节距，7 + 2（不再差一点就 6 + 3）
+            (1366.0, 768.0, 2, 7),          // 7 + 2
             (1706.0, 1066.0, 1, 9),
         ] {
             let bar = bar_h_for(h);
@@ -234,6 +236,10 @@ mod tests {
         // 图标数量增加时，高分辨率仍按列优先自然扩列（网格不是写死 9 格）。
         let high = desk_grid(1706.0, 1066.0, bar_h_for(1066.0), 20);
         assert!(high.cols >= 2 && high.rows >= 9 && grid_capacity(&high) >= 20);
+        // 接近放满时允许压缩节距，但不得低于紧凑下限
+        let tight = desk_grid(1280.0, 720.0, bar_h_for(720.0), 9);
+        assert_eq!(tight.rows, 7);
+        assert!(tight.cell_h < DESK_ITEM_H && tight.cell_h >= DESK_MIN_ROW_STEP);
     }
 
     #[test]
