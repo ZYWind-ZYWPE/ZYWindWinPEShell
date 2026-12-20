@@ -42,7 +42,6 @@ struct BootLayout {
     block_x: f32,
     indent: f32,
     content_w: f32,
-    title_pad: f32,
     title_h: f32,
     status_h: f32,
     item_h: f32,
@@ -85,7 +84,6 @@ fn layout_of(app: &App) -> BootLayout {
     let block_w = (560.0 * s).min((vw - 56.0 * s).max(80.0));
     let block_x = (vw - block_w) / 2.0;
     let indent = 30.0 * s;
-    let title_pad = 60.0 * s;
     let content_w = (block_w - indent).max(40.0);
 
     let title_h = 30.0 * s;
@@ -110,7 +108,6 @@ fn layout_of(app: &App) -> BootLayout {
         block_x,
         indent,
         content_w,
-        title_pad,
         title_h,
         status_h,
         item_h,
@@ -158,7 +155,10 @@ pub fn view(app: &App) -> Element<'_, Message> {
     let n = app.boot_steps.len();
 
     let mut list = column![].spacing(0.0).width(Length::Fixed(l.block_w));
+    let mut decor_rows: Vec<DecorRow> = Vec::new();
     for (i, r) in app.boot_steps.iter().enumerate() {
+        let item_y = l.list_top + i as f32 * l.stride - scroll_off;
+        let cy = item_y + l.title_h * 0.5;
         let (t_color, c_color, status) = match r.state {
             StepState::Running => (BOOT_TITLE_RUN, BOOT_CMD, None),
             StepState::Done => (BOOT_TITLE_DONE, BOOT_DIM, Some("完成".to_string())),
@@ -166,8 +166,21 @@ pub fn view(app: &App) -> Element<'_, Message> {
             StepState::Pending => (BOOT_TITLE_PEND, BOOT_TITLE_PEND, Some("等待执行".to_string())),
         };
 
-        let title_avail = (l.block_w - 2.0 * l.title_pad).max(60.0);
+        // 左右各留 56s 对称空间，保证标题居中；左侧空间放「勾/叉 + 图标」
+        let title_pad = 56.0 * s;
+        let title_avail = (l.block_w - 2.0 * title_pad).max(60.0);
         let title_size = fit_size(&r.name, 22.0 * s, 12.5 * s, title_avail);
+        let title_w = est_text_width(&r.name, title_size);
+        let title_left = l.block_x + (l.block_w - title_w) * 0.5;
+        let visible = cy > l.list_top - l.title_h && cy < l.list_top + l.viewport_h + l.title_h;
+        if visible {
+            decor_rows.push(DecorRow {
+                cy,
+                icon: match_step_icon(&r.name),
+                state: r.state,
+                title_left,
+            });
+        }
         let title_row = container(
             text(r.name.clone())
                 .size(title_size)
@@ -178,13 +191,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .width(Length::Fill)
         .height(Length::Fixed(l.title_h))
         .align_x(Alignment::Center)
-        .align_y(Alignment::Center)
-        .padding(iced::Padding {
-            top: 0.0,
-            right: l.title_pad,
-            bottom: 0.0,
-            left: l.title_pad,
-        });
+        .align_y(Alignment::Center);
 
         let status_row: Element<'_, Message> = if let Some(st) = status {
             let size = 13.0 * s;
@@ -248,32 +255,20 @@ pub fn view(app: &App) -> Element<'_, Message> {
     .width(Length::Fill)
     .height(Length::Fill);
 
-    // 覆盖整窗的装饰层：背景 + 每步流程图标 / 对勾 / 失败叉 + 分隔线
-    let mut rows: Vec<DecorRow> = Vec::new();
+    // 覆盖整窗的装饰层：背景 + 步骤分隔线（每步的勾/叉/图标由 StepLead 随行绘制）
     let mut seps: Vec<f32> = Vec::new();
-    for (i, r) in app.boot_steps.iter().enumerate() {
+    for i in 0..n.saturating_sub(1) {
         let item_y = l.list_top + i as f32 * l.stride - scroll_off;
-        let cy = item_y + l.title_h * 0.5;
-        let visible = cy > l.list_top - l.title_h && cy < l.list_top + l.viewport_h + l.title_h;
-        if visible {
-            rows.push(DecorRow {
-                cy,
-                icon: match_step_icon(&r.name),
-                state: r.state,
-            });
-        }
-        if i + 1 < n {
-            let sy = item_y + l.item_h;
-            if sy > l.list_top && sy < l.list_top + l.viewport_h {
-                seps.push(sy);
-            }
+        let sy = item_y + l.item_h;
+        if sy > l.list_top && sy < l.list_top + l.viewport_h {
+            seps.push(sy);
         }
     }
     let decor = BootDecor {
         s,
         block_x: l.block_x,
         block_w: l.block_w,
-        rows,
+        rows: decor_rows,
         seps,
     };
     let bg = Canvas::new(decor).width(Length::Fill).height(Length::Fill);
@@ -376,11 +371,13 @@ fn running_cmd_line<'a>(
     .into()
 }
 
+/// 标题左侧的「勾/叉 + 流程图标」紧贴居中标题绘制。
 #[derive(Clone, Copy)]
 struct DecorRow {
     cy: f32,
     icon: BootIcon,
     state: StepState,
+    title_left: f32,
 }
 
 struct BootDecor {
@@ -404,38 +401,43 @@ impl canvas::Program<Message> for BootDecor {
     ) -> Vec<canvas::Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
         frame.fill_rectangle(Point::ORIGIN, bounds.size(), BOOT_BG);
+        let s = self.s;
 
-        let cx = self.block_x + 10.0 * self.s;
         for row in &self.rows {
             let cy = row.cy;
+            // 图标紧贴标题左侧；对勾/红叉紧贴图标左侧
+            let icon_r = 8.5 * s;
+            let icon_cx = row.title_left - 9.0 * s - icon_r;
+            let cx = icon_cx - icon_r - 5.0 * s - 8.0 * s;
+
             match row.state {
                 StepState::Done => {
                     let tick = canvas::Path::new(|p| {
-                        p.move_to(Point::new(cx - 8.0 * self.s, cy));
-                        p.line_to(Point::new(cx - 2.6 * self.s, cy + 5.4 * self.s));
-                        p.line_to(Point::new(cx + 8.2 * self.s, cy - 6.0 * self.s));
+                        p.move_to(Point::new(cx - 8.0 * s, cy));
+                        p.line_to(Point::new(cx - 2.6 * s, cy + 5.4 * s));
+                        p.line_to(Point::new(cx + 8.2 * s, cy - 6.0 * s));
                     });
                     frame.stroke(
                         &tick,
                         canvas::Stroke::default()
                             .with_color(BOOT_OK)
-                            .with_width(2.8 * self.s)
+                            .with_width(2.8 * s)
                             .with_line_cap(canvas::LineCap::Round)
                             .with_line_join(canvas::LineJoin::Round),
                     );
                 }
                 StepState::Failed => {
                     let cross = canvas::Path::new(|p| {
-                        p.move_to(Point::new(cx - 6.5 * self.s, cy - 6.5 * self.s));
-                        p.line_to(Point::new(cx + 6.5 * self.s, cy + 6.5 * self.s));
-                        p.move_to(Point::new(cx + 6.5 * self.s, cy - 6.5 * self.s));
-                        p.line_to(Point::new(cx - 6.5 * self.s, cy + 6.5 * self.s));
+                        p.move_to(Point::new(cx - 6.5 * s, cy - 6.5 * s));
+                        p.line_to(Point::new(cx + 6.5 * s, cy + 6.5 * s));
+                        p.move_to(Point::new(cx + 6.5 * s, cy - 6.5 * s));
+                        p.line_to(Point::new(cx - 6.5 * s, cy + 6.5 * s));
                     });
                     frame.stroke(
                         &cross,
                         canvas::Stroke::default()
                             .with_color(BOOT_FAIL)
-                            .with_width(2.4 * self.s)
+                            .with_width(2.4 * s)
                             .with_line_cap(canvas::LineCap::Round),
                     );
                 }
@@ -451,8 +453,8 @@ impl canvas::Program<Message> for BootDecor {
             draw_boot_icon(
                 &mut frame,
                 row.icon,
-                Point::new(self.block_x + 38.0 * self.s, cy),
-                9.0 * self.s,
+                Point::new(icon_cx, cy),
+                icon_r,
                 color,
             );
         }
