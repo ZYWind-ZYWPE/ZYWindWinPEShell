@@ -42,6 +42,7 @@ struct BootLayout {
     block_x: f32,
     indent: f32,
     content_w: f32,
+    title_pad: f32,
     title_h: f32,
     status_h: f32,
     item_h: f32,
@@ -52,6 +53,30 @@ struct BootLayout {
     foot_size: f32,
 }
 
+/// 启动步骤左侧的启发式流程图标（仅三套）
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum BootIcon {
+    /// 系统初始化（齿轮）
+    Init,
+    /// 维护工具（扳手）
+    Tools,
+    /// 外置驱动（芯片）
+    Driver,
+}
+
+/// 按步骤名关键字启发式匹配图标。
+fn match_step_icon(name: &str) -> BootIcon {
+    let n = name.to_lowercase();
+    let has = |keys: &[&str]| keys.iter().any(|k| n.contains(k));
+    if has(&["驱动", "外置", "硬件", "设备", "driver", "drv"]) {
+        BootIcon::Driver
+    } else if has(&["工具", "维护", "软件", "应用", "程序", "tool", "app"]) {
+        BootIcon::Tools
+    } else {
+        BootIcon::Init
+    }
+}
+
 fn layout_of(app: &App) -> BootLayout {
     let s = app.scale.clamp(0.72, 1.3);
     let (vw, vh) = app.view_size();
@@ -60,6 +85,7 @@ fn layout_of(app: &App) -> BootLayout {
     let block_w = (560.0 * s).min((vw - 56.0 * s).max(80.0));
     let block_x = (vw - block_w) / 2.0;
     let indent = 30.0 * s;
+    let title_pad = 60.0 * s;
     let content_w = (block_w - indent).max(40.0);
 
     let title_h = 30.0 * s;
@@ -84,6 +110,7 @@ fn layout_of(app: &App) -> BootLayout {
         block_x,
         indent,
         content_w,
+        title_pad,
         title_h,
         status_h,
         item_h,
@@ -139,17 +166,25 @@ pub fn view(app: &App) -> Element<'_, Message> {
             StepState::Pending => (BOOT_TITLE_PEND, BOOT_TITLE_PEND, Some("等待执行".to_string())),
         };
 
-        let title_size = fit_size(&r.name, 22.0 * s, 12.5 * s, l.content_w - 4.0 * s);
+        let title_avail = (l.block_w - 2.0 * l.title_pad).max(60.0);
+        let title_size = fit_size(&r.name, 22.0 * s, 12.5 * s, title_avail);
         let title_row = container(
             text(r.name.clone())
                 .size(title_size)
                 .font(fonts::regular())
+                .align_x(Alignment::Center)
                 .style(move |_| TxStyle { color: Some(t_color), ..Default::default() }),
         )
         .width(Length::Fill)
         .height(Length::Fixed(l.title_h))
+        .align_x(Alignment::Center)
         .align_y(Alignment::Center)
-        .padding(iced::Padding { top: 0.0, right: 0.0, bottom: 0.0, left: l.indent });
+        .padding(iced::Padding {
+            top: 0.0,
+            right: l.title_pad,
+            bottom: 0.0,
+            left: l.title_pad,
+        });
 
         let status_row: Element<'_, Message> = if let Some(st) = status {
             let size = 13.0 * s;
@@ -213,15 +248,19 @@ pub fn view(app: &App) -> Element<'_, Message> {
     .width(Length::Fill)
     .height(Length::Fill);
 
-    // 覆盖整窗的装饰层：背景 + 每个完成项的对勾 / 失败叉 + 分隔线
-    let mut checks: Vec<(f32, bool)> = Vec::new();
+    // 覆盖整窗的装饰层：背景 + 每步流程图标 / 对勾 / 失败叉 + 分隔线
+    let mut rows: Vec<DecorRow> = Vec::new();
     let mut seps: Vec<f32> = Vec::new();
     for (i, r) in app.boot_steps.iter().enumerate() {
         let item_y = l.list_top + i as f32 * l.stride - scroll_off;
         let cy = item_y + l.title_h * 0.5;
         let visible = cy > l.list_top - l.title_h && cy < l.list_top + l.viewport_h + l.title_h;
-        if visible && matches!(r.state, StepState::Done | StepState::Failed) {
-            checks.push((cy, r.state == StepState::Failed));
+        if visible {
+            rows.push(DecorRow {
+                cy,
+                icon: match_step_icon(&r.name),
+                state: r.state,
+            });
         }
         if i + 1 < n {
             let sy = item_y + l.item_h;
@@ -234,7 +273,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         s,
         block_x: l.block_x,
         block_w: l.block_w,
-        checks,
+        rows,
         seps,
     };
     let bg = Canvas::new(decor).width(Length::Fill).height(Length::Fill);
@@ -337,11 +376,18 @@ fn running_cmd_line<'a>(
     .into()
 }
 
+#[derive(Clone, Copy)]
+struct DecorRow {
+    cy: f32,
+    icon: BootIcon,
+    state: StepState,
+}
+
 struct BootDecor {
     s: f32,
     block_x: f32,
     block_w: f32,
-    checks: Vec<(f32, bool)>,
+    rows: Vec<DecorRow>,
     seps: Vec<f32>,
 }
 
@@ -360,36 +406,55 @@ impl canvas::Program<Message> for BootDecor {
         frame.fill_rectangle(Point::ORIGIN, bounds.size(), BOOT_BG);
 
         let cx = self.block_x + 10.0 * self.s;
-        for &(cy, failed) in &self.checks {
-            if !failed {
-                let tick = canvas::Path::new(|p| {
-                    p.move_to(Point::new(cx - 8.0 * self.s, cy));
-                    p.line_to(Point::new(cx - 2.6 * self.s, cy + 5.4 * self.s));
-                    p.line_to(Point::new(cx + 8.2 * self.s, cy - 6.0 * self.s));
-                });
-                frame.stroke(
-                    &tick,
-                    canvas::Stroke::default()
-                        .with_color(BOOT_OK)
-                        .with_width(2.8 * self.s)
-                        .with_line_cap(canvas::LineCap::Round)
-                        .with_line_join(canvas::LineJoin::Round),
-                );
-            } else {
-                let cross = canvas::Path::new(|p| {
-                    p.move_to(Point::new(cx - 6.5 * self.s, cy - 6.5 * self.s));
-                    p.line_to(Point::new(cx + 6.5 * self.s, cy + 6.5 * self.s));
-                    p.move_to(Point::new(cx + 6.5 * self.s, cy - 6.5 * self.s));
-                    p.line_to(Point::new(cx - 6.5 * self.s, cy + 6.5 * self.s));
-                });
-                frame.stroke(
-                    &cross,
-                    canvas::Stroke::default()
-                        .with_color(BOOT_FAIL)
-                        .with_width(2.4 * self.s)
-                        .with_line_cap(canvas::LineCap::Round),
-                );
+        for row in &self.rows {
+            let cy = row.cy;
+            match row.state {
+                StepState::Done => {
+                    let tick = canvas::Path::new(|p| {
+                        p.move_to(Point::new(cx - 8.0 * self.s, cy));
+                        p.line_to(Point::new(cx - 2.6 * self.s, cy + 5.4 * self.s));
+                        p.line_to(Point::new(cx + 8.2 * self.s, cy - 6.0 * self.s));
+                    });
+                    frame.stroke(
+                        &tick,
+                        canvas::Stroke::default()
+                            .with_color(BOOT_OK)
+                            .with_width(2.8 * self.s)
+                            .with_line_cap(canvas::LineCap::Round)
+                            .with_line_join(canvas::LineJoin::Round),
+                    );
+                }
+                StepState::Failed => {
+                    let cross = canvas::Path::new(|p| {
+                        p.move_to(Point::new(cx - 6.5 * self.s, cy - 6.5 * self.s));
+                        p.line_to(Point::new(cx + 6.5 * self.s, cy + 6.5 * self.s));
+                        p.move_to(Point::new(cx + 6.5 * self.s, cy - 6.5 * self.s));
+                        p.line_to(Point::new(cx - 6.5 * self.s, cy + 6.5 * self.s));
+                    });
+                    frame.stroke(
+                        &cross,
+                        canvas::Stroke::default()
+                            .with_color(BOOT_FAIL)
+                            .with_width(2.4 * self.s)
+                            .with_line_cap(canvas::LineCap::Round),
+                    );
+                }
+                StepState::Running | StepState::Pending => {}
             }
+
+            let color = match row.state {
+                StepState::Running => BOOT_TITLE_RUN,
+                StepState::Done => BOOT_TITLE_DONE,
+                StepState::Failed => BOOT_FAIL,
+                StepState::Pending => BOOT_TITLE_PEND,
+            };
+            draw_boot_icon(
+                &mut frame,
+                row.icon,
+                Point::new(self.block_x + 38.0 * self.s, cy),
+                9.0 * self.s,
+                color,
+            );
         }
 
         for &sy in &self.seps {
@@ -400,6 +465,119 @@ impl canvas::Program<Message> for BootDecor {
             );
         }
         vec![frame.into_geometry()]
+    }
+}
+
+/// 画启动步骤图标：齿轮 / 扳手 / 芯片。全部用填充路径，避免细线被裁掉。
+fn draw_boot_icon(frame: &mut Frame, icon: BootIcon, c: Point, r: f32, color: Color) {
+    let fill_poly = |f: &mut Frame, pts: &[Point]| {
+        let p = canvas::Path::new(|b| {
+            b.move_to(pts[0]);
+            for q in &pts[1..] {
+                b.line_to(*q);
+            }
+            b.close();
+        });
+        f.fill(&p, color);
+    };
+    match icon {
+        BootIcon::Init => {
+            // 齿轮：外圈 + 8 个轮齿 + 轴孔 + 轴心
+            frame.fill(&canvas::Path::circle(c, r * 0.72), color);
+            for i in 0..8 {
+                let a = i as f32 * std::f32::consts::FRAC_PI_4;
+                let (sa, ca) = a.sin_cos();
+                let (nx, ny) = (-sa, ca);
+                let r0 = r * 0.62;
+                let r1 = r * 1.02;
+                let hw = r * 0.17;
+                let p = [
+                    Point::new(c.x + ca * r0 + nx * hw, c.y + sa * r0 + ny * hw),
+                    Point::new(c.x + ca * r1 + nx * hw * 0.72, c.y + sa * r1 + ny * hw * 0.72),
+                    Point::new(c.x + ca * r1 - nx * hw * 0.72, c.y + sa * r1 - ny * hw * 0.72),
+                    Point::new(c.x + ca * r0 - nx * hw, c.y + sa * r0 - ny * hw),
+                ];
+                fill_poly(frame, &p);
+            }
+            frame.fill(&canvas::Path::circle(c, r * 0.38), BOOT_BG);
+            frame.fill(&canvas::Path::circle(c, r * 0.16), color);
+        }
+        BootIcon::Tools => {
+            // 扳手：斜向手柄 + 开口扳头
+            let t = r * 0.20;
+            let (x1, y1) = (c.x - r * 0.78, c.y + r * 0.78);
+            let (x2, y2) = (c.x + r * 0.28, c.y - r * 0.28);
+            let dx = x2 - x1;
+            let dy = y2 - y1;
+            let len = (dx * dx + dy * dy).sqrt().max(1.0);
+            let (nx, ny) = (-dy / len * t, dx / len * t);
+            fill_poly(
+                frame,
+                &[
+                    Point::new(x1 + nx, y1 + ny),
+                    Point::new(x2 + nx, y2 + ny),
+                    Point::new(x2 - nx, y2 - ny),
+                    Point::new(x1 - nx, y1 - ny),
+                ],
+            );
+            let head = Point::new(c.x + r * 0.42, c.y - r * 0.42);
+            frame.fill(&canvas::Path::circle(head, r * 0.58), color);
+            let jaw = Point::new(c.x + r * 0.72, c.y - r * 0.72);
+            frame.fill(&canvas::Path::circle(jaw, r * 0.34), BOOT_BG);
+        }
+        BootIcon::Driver => {
+            // 芯片：方形封装 + 四周引脚 + 核心
+            let half = r * 0.62;
+            frame.fill(
+                &canvas::Path::rounded_rectangle(
+                    Point::new(c.x - half, c.y - half),
+                    Size::new(half * 2.0, half * 2.0),
+                    (r * 0.18).into(),
+                ),
+                color,
+            );
+            frame.fill(
+                &canvas::Path::rounded_rectangle(
+                    Point::new(c.x - r * 0.40, c.y - r * 0.40),
+                    Size::new(r * 0.80, r * 0.80),
+                    (r * 0.10).into(),
+                ),
+                BOOT_BG,
+            );
+            frame.fill(
+                &canvas::Path::rounded_rectangle(
+                    Point::new(c.x - r * 0.21, c.y - r * 0.21),
+                    Size::new(r * 0.42, r * 0.42),
+                    (r * 0.06).into(),
+                ),
+                color,
+            );
+            let pin_w = r * 0.16;
+            let pin_l = r * 0.34;
+            for i in 0..3 {
+                let off = (i as f32 - 1.0) * r * 0.42;
+                frame.fill_rectangle(
+                    Point::new(c.x + off - pin_w * 0.5, c.y - half - pin_l),
+                    Size::new(pin_w, pin_l),
+                    color,
+                );
+                frame.fill_rectangle(
+                    Point::new(c.x + off - pin_w * 0.5, c.y + half),
+                    Size::new(pin_w, pin_l),
+                    color,
+                );
+                frame.fill_rectangle(
+                    Point::new(c.x - half - pin_l, c.y + off - pin_w * 0.5),
+                    Size::new(pin_l, pin_w),
+                    color,
+                );
+                frame.fill_rectangle(
+                    Point::new(c.x + half, c.y + off - pin_w * 0.5),
+                    Size::new(pin_l, pin_w),
+                    color,
+                );
+            }
+        }
     }
 }
 
@@ -442,4 +620,19 @@ fn wrap_cmd(s: &str, size: f32, avail: f32) -> Vec<String> {
         lines.push(cur);
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heuristic_icons_match_release_boot_steps() {
+        assert_eq!(match_step_icon("初始化竹影清风PE"), BootIcon::Init);
+        assert_eq!(match_step_icon("加载维护工具"), BootIcon::Tools);
+        assert_eq!(match_step_icon("加载外置驱动"), BootIcon::Driver);
+        assert_eq!(match_step_icon("Install Drivers"), BootIcon::Driver);
+        assert_eq!(match_step_icon("工具箱"), BootIcon::Tools);
+        assert_eq!(match_step_icon("其他步骤"), BootIcon::Init);
+    }
 }
