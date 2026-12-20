@@ -109,8 +109,11 @@ fn tray_icon_cx(app: &App) -> (f32, f32, f32) {
 }
 
 /// 弹出卡片「贴图标正上方」的右侧留白：让卡片中心对准图标中心 x，并钳制在屏幕内。
-fn anchor_right(vw: f32, icon_cx: f32, popup_w: f32) -> f32 {
-    ((vw - icon_cx - popup_w / 2.0).max(6.0)).min((vw - popup_w - 6.0).max(6.0))
+/// 边距随当前分辨率缩放，低分辨率下不会因固定 6px 贴边发挤。
+fn anchor_right(app: &App, icon_cx: f32, popup_w: f32) -> f32 {
+    let (vw, _) = app.view_size();
+    let margin = app.px(6.0).max(1.0);
+    ((vw - icon_cx - popup_w / 2.0).max(margin)).min((vw - popup_w - margin).max(margin))
 }
 
 /* ============================ 加载界面 ============================ */
@@ -123,9 +126,11 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
     let c = accent(app).color;
     let p = app.boot_progress.clamp(0.0, 1.0);
     let s = app.scale;
-    let (_, vh) = app.view_size();
+    let (vw, vh) = app.view_size();
 
-    let box_w = s * BOOT_BOX_W;
+    // 横向上限：极窄调试验证窗口下预览框也随视口收窄，不横向溢出。
+    let box_w = (s * BOOT_BOX_W).min((vw - 48.0 * s).max(1.0));
+    let cmd_em = BOOT_CMD_EM * (box_w / (s * BOOT_BOX_W)).min(1.0);
     let pad = s * BOOT_BOX_PAD;
     let line_h = s * BOOT_LINE_H;
     let title_h = s * BOOT_TITLE_H;
@@ -156,7 +161,7 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
                 StepState::Done => C_BOOT_TEXT,
                 StepState::Failed => C_BOOT_FAIL,
             };
-            lines.push((fit_cmd(cmd, BOOT_CMD_EM), color, false, true));
+            lines.push((fit_cmd(cmd, cmd_em), color, false, true));
         }
     }
 
@@ -178,7 +183,7 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
         };
     let need_h = lines.len() as f32 * line_h + 2.0 * pad;
     // 下限 BOOT_BOX_H（标准尺寸好看），上限 = 视口减去标题/进度条等其它块
-    let max_h = (vh - chrome - 24.0).max(BOOT_BOX_H * s);
+    let max_h = (vh - chrome - 24.0 * s).max(BOOT_BOX_H * s);
     let box_h = need_h.min(max_h);
     let inner_h = box_h - 2.0 * pad;
     let n_visible = ((inner_h / line_h).floor() as usize).max(1);
@@ -231,12 +236,12 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
         .width(Length::Fixed(box_w))
         .height(Length::Fixed(box_h))
         .padding(pad)
-        .style(|_| CtStyle {
+        .style(move |_| CtStyle {
             background: Some(C_BOOT_TRACK.into()),
             border: Border {
                 width: 1.0,
                 color: Color::from_rgba(0.54, 0.55, 0.57, 0.28),
-                radius: 6.0.into(),
+                radius: (6.0 * s).into(),
                 ..Default::default()
             },
             ..Default::default()
@@ -510,6 +515,7 @@ pub fn desktop_view(app: &App) -> Element<'_, Message> {
 fn volume_popup(app: &App) -> Element<'_, Message> {
     let pct = app.volume_pct;
     let acc = accent(app).color;
+    let s = app.px(1.0);
     let pw = app.px(VOL_POPUP_W);
     let pad = app.px(12.0);
     let font = app.px(12.0);
@@ -562,7 +568,7 @@ fn volume_popup(app: &App) -> Element<'_, Message> {
     .width(Length::Fixed(app.px(84.0)))
     .height(Length::Fixed(app.px(28.0)))
     .padding(0)
-    .style(popup_btn());
+    .style(popup_btn(s));
 
     let card = container(
         column![
@@ -578,10 +584,9 @@ fn volume_popup(app: &App) -> Element<'_, Message> {
     )
     .padding(pad)
     .width(Length::Fixed(pw))
-    .style(card_style());
+    .style(card_style(s));
 
     // 贴音量图标**正上方**（卡片中心对准音量图标中心）
-    let (vw, _) = app.view_size();
     let (x_vol, _, _) = tray_icon_cx(app);
     container(card)
         .width(Length::Fill)
@@ -590,7 +595,7 @@ fn volume_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_vol, pw),
+            right: anchor_right(app, x_vol, pw),
             bottom: app.bar_h() + app.px(6.0),
             left: 0.0,
         })
@@ -664,10 +669,9 @@ fn ime_popup(app: &App) -> Element<'_, Message> {
 
     let card = container(col)
         .width(Length::Fixed(w))
-        .style(card_style());
+        .style(card_style(s));
 
     // 贴语言格**正上方**
-    let (vw, _) = app.view_size();
     let (_, _, x_lang) = tray_icon_cx(app);
     container(card)
         .width(Length::Fill)
@@ -676,7 +680,7 @@ fn ime_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_lang, w),
+            right: anchor_right(app, x_lang, w),
             bottom: app.bar_h() + 6.0 * s,
             left: 0.0,
         })
@@ -706,7 +710,7 @@ fn net_popup(app: &App) -> Element<'_, Message> {
             .height(Length::Fixed(h))
             .padding(0)
             .style(move |t, st| {
-                if primary { popup_btn()(t, st) } else { menu_btn_sel(false)(t, st) }
+                if primary { popup_btn(s)(t, st) } else { menu_btn_sel(false)(t, st) }
             })
             .into()
     };
@@ -824,10 +828,9 @@ fn net_popup(app: &App) -> Element<'_, Message> {
 
     let card = container(col)
         .width(Length::Fixed(pw))
-        .style(card_style());
+        .style(card_style(s));
 
     // 贴网络图标**正上方**
-    let (vw, _) = app.view_size();
     let (_, x_net, _) = tray_icon_cx(app);
     container(card)
         .width(Length::Fill)
@@ -836,7 +839,7 @@ fn net_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_net, pw),
+            right: anchor_right(app, x_net, pw),
             bottom: app.bar_h() + 6.0 * s,
             left: 0.0,
         })
@@ -880,12 +883,12 @@ fn win_menu_popup(app: &App, i: usize) -> Element<'_, Message> {
         .width(Length::Fill)
         .height(Length::Fixed(28.0 * s))
         .padding(0)
-        .style(popup_btn()),
+        .style(popup_btn(s)),
     );
 
     let card = container(col)
         .width(Length::Fixed(w))
-        .style(card_style());
+        .style(card_style(s));
 
     // 锚定：菜单中心对准第 i 个程序图标的中心 x（与 taskbar_wins 布局同源），
     // 并钳制在屏幕内。
@@ -990,7 +993,7 @@ fn build_desktop(app: &App) -> Element<'_, Message> {
                 .width(Length::Fixed(grid.cell_w))
                 .height(Length::Fixed(grid.cell_h))
                 .padding(0)
-                .style(desk_btn());
+                .style(desk_btn(grid.icon * 0.15));
             col = col.push(btn);
         }
         // 每列用 Shrink 宽高，让它按内容自然撑开，不溢出
@@ -1121,7 +1124,7 @@ fn bar_menu_popup(app: &App) -> Element<'_, Message> {
         );
     }
 
-    let card = container(col).width(Length::Fixed(w)).style(card_style());
+    let card = container(col).width(Length::Fixed(w)).style(card_style(s));
 
     let margin = app.px(6.0);
     let left = mx.clamp(margin, (vw - w - margin).max(margin));
@@ -1321,9 +1324,8 @@ fn battery_popup(app: &App) -> Element<'_, Message> {
     let card = container(col)
         .padding(pad)
         .width(Length::Fixed(pw))
-        .style(card_style());
+        .style(card_style(s));
 
-    let (vw, _) = app.view_size();
     let (x_bat, _) = tray_right_cx(app);
     container(card)
         .width(Length::Fill)
@@ -1332,7 +1334,7 @@ fn battery_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_bat, pw),
+            right: anchor_right(app, x_bat, pw),
             bottom: app.bar_h() + 6.0 * s,
             left: 0.0,
         })
@@ -1512,9 +1514,8 @@ fn calendar_popup(app: &App) -> Element<'_, Message> {
     let card = container(body)
         .padding(12.0 * s)
         .width(Length::Fixed(pw))
-        .style(card_style());
+        .style(card_style(s));
 
-    let (vw, _) = app.view_size();
     let (_, x_time) = tray_right_cx(app);
     container(card)
         .width(Length::Fill)
@@ -1523,7 +1524,7 @@ fn calendar_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_time, pw),
+            right: anchor_right(app, x_time, pw),
             bottom: app.bar_h() + 6.0 * s,
             left: 0.0,
         })
@@ -1638,10 +1639,10 @@ fn tray_time_cell<'a>(
             .size(font)
             .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
         text(line2.to_string())
-            .size((font - 1.5).max(8.0))
+            .size(font * 0.875)
             .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
     ]
-    .spacing((font * 0.09).max(0.8))
+    .spacing(font * 0.09)
     .align_x(Alignment::Center);
 
     button(
@@ -2017,14 +2018,14 @@ fn menu_slide(app: &App) -> f32 {
 fn start_menu_height(app: &App) -> f32 {
     let (_, vh) = app.view_size();
     let m = app.menu_m();
-    let cap = (vh - app.bar_h() - 24.0 * m.s).max(120.0);
+    let cap = (vh - app.bar_h() - 24.0 * m.s).max(120.0 * m.s);
     let rows = app.tool_groups.len().max(6) as f32;
     let want = m.hero_h
         + 1.0
         + m.list_pad_y * 2.0
         + rows * (m.cat_row_h + m.row_gap);
     // 从旧版 477px 收低到 8 类约 419px（行高 50→44、英雄栏 56→50），视觉样式保持不变。
-    want.min((vh * 0.62).min(cap).max(m.hero_h + 40.0))
+    want.min((vh * 0.62).min(cap).max(m.hero_h + 40.0 * m.s))
 }
 
 /// 分类列与工具列共用的列宽：两列始终等宽；屏幕窄时两列一起缩。
@@ -2162,7 +2163,7 @@ fn start_menu_panel(app: &App) -> Element<'_, Message> {
         .width(Length::Fixed(m.rail_w - m.rail_pad * 2.0))
         .height(Length::Fixed(m.rail_row_h))
         .padding(0)
-        .style(rail_btn());
+        .style(rail_btn(s));
         rail_col = rail_col.push(
             mouse_area(btn)
                 .on_enter(Message::RailHover(i))
@@ -2200,22 +2201,26 @@ fn start_menu_panel(app: &App) -> Element<'_, Message> {
     let card = container(column![header, body].spacing(0))
         .width(Length::Fixed(total_w))
         .height(Length::Fixed(h))
-        .style(start_card_style_a(fade));
+        .style(start_card_style_a(fade, s));
 
     // 打开/关闭：整卡向上淡入 / 向下淡出（SlideBox 平移，不压缩内容）
     let slide = menu_slide(app);
     slide_box(total_w, h, 0.0, slide, false, card)
 }
 
-/// 开始菜单卡片：4px 圆角、1px 描边、纯白底（无阴影）。
-fn start_card_style() -> impl Fn(&Theme) -> CtStyle {
-    start_card_style_a(1.0)
+/// 开始菜单卡片：8px 圆角（按分辨率缩放，标准分辨率下仍为 8px）、1px 细描边、纯白底。
+fn start_card_style(s: f32) -> impl Fn(&Theme) -> CtStyle {
+    start_card_style_a(1.0, s)
 }
 
-fn start_card_style_a(a: f32) -> impl Fn(&Theme) -> CtStyle {
+fn start_card_style_a(a: f32, s: f32) -> impl Fn(&Theme) -> CtStyle {
     move |_t| CtStyle {
         background: Some(with_a(C_MENU, a).into()),
-        border: Border { radius: 8.0.into(), width: 1.0, color: with_a(C_MENU_LINE, a) },
+        border: Border {
+            radius: (8.0 * s).into(),
+            width: 1.0,
+            color: with_a(C_MENU_LINE, a),
+        },
         ..Default::default()
     }
 }
@@ -2257,7 +2262,7 @@ fn category_panel(app: &App, h: f32, a: f32) -> Element<'_, Message> {
             .width(Length::Fill)
             .height(Length::Fixed(m.cat_row_h))
             .padding(0)
-            .style(cat_btn_sel(sel, with_a(acc.color, a), with_a(mix_white(acc.color, 0.22), a)));
+            .style(cat_btn_sel(sel, with_a(acc.color, a), with_a(mix_white(acc.color, 0.22), a), s));
 
         // 悬停即展开，不需要先点一下。
         list = list.push(mouse_area(btn).on_enter(Message::ToolCatHover(i)));
@@ -2362,7 +2367,7 @@ fn tool_list_panel(app: &App, cat: usize, h: f32, a: f32) -> Element<'_, Message
                     .width(Length::Fill)
                     .height(Length::Fixed(m.tool_row_h))
                     .padding(0)
-                    .style(menu_btn());
+                    .style(menu_btn(s));
                 list = list.push(item);
             }
             scrollable(list)
@@ -2591,7 +2596,7 @@ fn theme_menu_panel(app: &App) -> Element<'_, Message> {
             .style(move |_| CtStyle {
                 border: Border {
                     color: a.color,
-                    width: if sel { 1.5 } else { 0.0 },
+                    width: if sel { 1.5 * s } else { 0.0 },
                     radius: (ring_sz / 2.0).into(),
                     ..Default::default()
                 },
@@ -2626,20 +2631,20 @@ fn theme_menu_panel(app: &App) -> Element<'_, Message> {
             .width(Length::Fill)
             .height(Length::Fixed(m.theme_row_h))
             .padding(0)
-            .style(theme_row_btn(sel));
+            .style(theme_row_btn(sel, s));
         list = list.push(btn);
     }
 
     col = col.push(list);
 
-    container(col).style(start_card_style()).into()
+    container(col).style(start_card_style(s)).into()
 }
 
-/// 主题面板行：选中/悬停都是中性浅灰，2px 微圆角。
-fn theme_row_btn(sel: bool) -> impl Fn(&Theme, button::Status) -> BtnStyle {
+/// 主题面板行：选中/悬停都是中性浅灰，2px 微圆角（按分辨率缩放）。
+fn theme_row_btn(sel: bool, scale: f32) -> impl Fn(&Theme, button::Status) -> BtnStyle {
     move |_t, s| {
         let r = Border {
-            radius: 2.0.into(),
+            radius: (2.0 * scale).into(),
             ..Default::default()
         };
         let bg = match s {
@@ -2691,14 +2696,14 @@ fn popup_layer(app: &App) -> Element<'_, Message> {
             .on_press(Message::PopupClose)
             .width(Length::Fixed(120.0 * s))
             .padding(8.0 * s)
-            .style(popup_btn()),
+            .style(popup_btn(s)),
         ]
         .spacing(14.0 * s)
         .align_x(Alignment::Center),
     )
     .padding(24.0 * s)
     .width(Length::Fixed(320.0 * s))
-    .style(card_style());
+    .style(card_style(s));
 
     stack(vec![
         backdrop.into(),
@@ -2871,6 +2876,7 @@ fn topright_panel(app: &App) -> Element<'_, Message> {
     // 所有几何尺寸按分辨率缩放：低分辨率自动缩小，普通/高分屏 = 1.0（视图不变）
     let pw = app.px(PANEL_W);
     let pico = app.px(PANEL_ICON);
+    let ui_s = app.px(1.0);
     let pgap = app.px(PANEL_ICON_GAP);
     let pcorner = app.px(PANEL_CORNER);
     let phead = app.px(PANEL_HEAD_SZ);
@@ -2932,7 +2938,7 @@ fn topright_panel(app: &App) -> Element<'_, Message> {
                         button(swatch)
                             .on_press(Message::ThemePick(i))
                             .padding(0)
-                            .style(swatch_btn(cur == i, c)),
+                            .style(swatch_btn(cur == i, c, ui_s)),
                     );
                 }
                 row![Space::new(Length::Fixed(indent), Length::Shrink), sw]
@@ -2955,7 +2961,7 @@ fn topright_panel(app: &App) -> Element<'_, Message> {
                 )
                 .on_press(go_msg)
                 .padding([app.px(4.0), app.px(10.0)])
-                .style(tool_btn(c));
+                .style(tool_btn(c, ui_s));
                 row![
                     text(s.clone())
                         .size(psub)
@@ -3027,11 +3033,16 @@ fn build_panel_icons(app: &App) -> Vec<IconItem> {
  * 右下角不再有任何面板，整块都是"大图标 + 大文字"的纯桌面排版。 */
 
 /* 主题色块按钮样式：选中时描一圈强调色，悬停/按下给浅灰底 */
-fn swatch_btn(sel: bool, c: &Acc) -> impl Fn(&Theme, button::Status) -> BtnStyle {
+fn swatch_btn(sel: bool, c: &Acc, scale: f32) -> impl Fn(&Theme, button::Status) -> BtnStyle {
     let ring = c.color;
     move |_t, s| {
         let border = if sel {
-            Border { color: ring, width: 2.0, radius: 4.0.into(), ..Default::default() }
+            Border {
+                color: ring,
+                width: 2.0 * scale,
+                radius: (4.0 * scale).into(),
+                ..Default::default()
+            }
         } else {
             Border::default()
         };
@@ -3049,7 +3060,7 @@ fn swatch_btn(sel: bool, c: &Acc) -> impl Fn(&Theme, button::Status) -> BtnStyle
 }
 
 /* 小工具「Go→」按钮：强调色底 + 白字，悬停 / 按下微调明度 */
-fn tool_btn(c: &Acc) -> impl Fn(&Theme, button::Status) -> BtnStyle {
+fn tool_btn(c: &Acc, scale: f32) -> impl Fn(&Theme, button::Status) -> BtnStyle {
     let bg = c.color;
     move |_t, s| {
         let b = match s {
@@ -3060,14 +3071,14 @@ fn tool_btn(c: &Acc) -> impl Fn(&Theme, button::Status) -> BtnStyle {
         BtnStyle {
             background: Some(b.into()),
             text_color: Color::WHITE,
-            border: Border { radius: 4.0.into(), ..Default::default() },
+            border: Border { radius: (4.0 * scale).into(), ..Default::default() },
             ..Default::default()
         }
     }
 }
 
 /* ============================ 样式 ============================ */
-fn desk_btn() -> impl Fn(&Theme, button::Status) -> BtnStyle {
+fn desk_btn(radius: f32) -> impl Fn(&Theme, button::Status) -> BtnStyle {
     move |_t, s| match s {
         button::Status::Active | button::Status::Disabled => BtnStyle {
             background: None,
@@ -3076,12 +3087,12 @@ fn desk_btn() -> impl Fn(&Theme, button::Status) -> BtnStyle {
         },
         button::Status::Hovered => BtnStyle {
             background: Some(C_HOVER.into()),
-            border: Border { radius: 6.0.into(), ..Default::default() },
+            border: Border { radius: radius.into(), ..Default::default() },
             ..Default::default()
         },
         button::Status::Pressed => BtnStyle {
             background: Some(C_SEL.into()),
-            border: Border { radius: 6.0.into(), ..Default::default() },
+            border: Border { radius: radius.into(), ..Default::default() },
             ..Default::default()
         },
     }
@@ -3111,9 +3122,9 @@ fn start_btn(open: bool, c: &Acc) -> impl Fn(&Theme, button::Status) -> BtnStyle
     }
 }
 
-fn menu_btn() -> impl Fn(&Theme, button::Status) -> BtnStyle {
-    // 列表行：2px 微圆角，悬停/按下都是中性浅灰（系统原生列表手感）
-    let r = Border { radius: 2.0.into(), ..Default::default() };
+fn menu_btn(scale: f32) -> impl Fn(&Theme, button::Status) -> BtnStyle {
+    // 列表行：2px 微圆角（按分辨率缩放），悬停/按下都是中性浅灰（系统原生列表手感）
+    let r = Border { radius: (2.0 * scale).into(), ..Default::default() };
     move |_t, s| match s {
         button::Status::Active | button::Status::Disabled => BtnStyle {
             background: None,
@@ -3134,8 +3145,8 @@ fn menu_btn() -> impl Fn(&Theme, button::Status) -> BtnStyle {
 }
 
 /// 开始菜单左侧强调色轨道上的白色图标按钮：悬停时浮一层淡白、按下再深一点。
-fn rail_btn() -> impl Fn(&Theme, button::Status) -> BtnStyle {
-    let r = Border { radius: 2.0.into(), ..Default::default() };
+fn rail_btn(scale: f32) -> impl Fn(&Theme, button::Status) -> BtnStyle {
+    let r = Border { radius: (2.0 * scale).into(), ..Default::default() };
     move |_t, s| {
         let bg = match s {
             button::Status::Hovered => Some(C_ROW_HOVER),
@@ -3174,10 +3185,10 @@ fn menu_btn_sel(sel: bool) -> impl Fn(&Theme, button::Status) -> BtnStyle {    m
 
 /// 分类列按钮：选中行只有中性浅灰底（指示条与图标颜色由布局/图标层负责），
 /// 悬停/按下同样是中性灰 —— 克制，没有主题色大色块。
-fn cat_btn_sel(sel: bool, deep: Color, light: Color) -> impl Fn(&Theme, button::Status) -> BtnStyle {
+fn cat_btn_sel(sel: bool, deep: Color, light: Color, scale: f32) -> impl Fn(&Theme, button::Status) -> BtnStyle {
     // 分类行：未选中 = 白底 (悬停浅灰)；选中 = 深强调色实心圆角块（悬停转为主强调色）。
     move |_t, s| {
-        let r = Border { radius: 3.0.into(), ..Default::default() };
+        let r = Border { radius: (3.0 * scale).into(), ..Default::default() };
         let bg = if sel {
             match s {
                 button::Status::Hovered => Some(light),
@@ -3238,7 +3249,7 @@ fn task_btn(minimized: bool) -> impl Fn(&Theme, button::Status) -> BtnStyle {
     }
 }
 
-fn popup_btn() -> impl Fn(&Theme, button::Status) -> BtnStyle {
+fn popup_btn(scale: f32) -> impl Fn(&Theme, button::Status) -> BtnStyle {
     move |_t, s| {
         let bg = match s {
             button::Status::Active | button::Status::Disabled => C_DEEP_BLUE,
@@ -3247,19 +3258,19 @@ fn popup_btn() -> impl Fn(&Theme, button::Status) -> BtnStyle {
         };
         BtnStyle {
             background: Some(bg.into()),
-            border: Border { radius: 6.0.into(), ..Default::default() },
+            border: Border { radius: (6.0 * scale).into(), ..Default::default() },
             ..Default::default()
         }
     }
 }
 
-fn card_style() -> impl Fn(&Theme) -> CtStyle {
+fn card_style(scale: f32) -> impl Fn(&Theme) -> CtStyle {
     // 注意：这里刻意不设 shadow。tiny-skia 后端下 iced 的 blur shadow 会
     // 整片覆盖卡片（实测菜单卡头部被阴影糊成黑块、标题文字消失），
-    // 用 1px 边框 + 纯色底更可靠，PE 环境也不需要模糊投影。
+    // 用 1px 逻辑细线 + 纯色底更可靠，PE 环境也不需要模糊投影。
     move |_t| CtStyle {
         background: Some(C_MENU.into()),
-        border: Border { radius: 10.0.into(), width: 1.0, color: C_MENU_LINE },
+        border: Border { radius: (10.0 * scale).into(), width: 1.0, color: C_MENU_LINE },
         ..Default::default()
     }
 }

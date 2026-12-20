@@ -107,7 +107,7 @@ pub const DESK_PAD_Y: f32 = 10.0 / 3.0;   // 桌面顶距（Windows 首项 y=5 p
 
 /* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。
  * 高度不是固定值 —— 见下方 bar_h_for()：按**逻辑屏高**实时算。
- * 按反馈把整条高度曲线放大 1.5 倍：1080 逻辑高 60px，4K@100%（2160）96px。 */
+ * 1080 逻辑高 44px，4K@100%（2160 逻辑高）68px，低分辨率最低 30px。 */
 pub const BAR_H: f32 = 44.0;          // 任务栏基准高（1080 逻辑高下的值）
 pub const BAR_H_REF: f32 = 1080.0;    // 基准屏高
 pub const BAR_H_GAIN: f32 = 24.0;     // 屏高每超出基准 1 倍，任务栏加多少
@@ -143,8 +143,8 @@ pub const TASK_BTN_GAP: f32 = 4.0;      // 按钮之间间距
  * 这样高分屏（4K@100%，逻辑高 2160）不会出现「栏细、字小、图标挤在一起」的别扭感，
  * 也不会在低分辨率下算得过大 —— 上下限见 BAR_H/BAR_H_MAX。 */
 pub fn bar_h_for(view_h: f32) -> f32 {
-    // 基准 1080 逻辑高 = 60px；低于基准按比例缩小（640×480 下约 30px），
-    // 高于基准按屏高增加并封顶 96px。上下都随分辨率连续变化，不再是低分辨率固定 60。
+    // 基准 1080 逻辑高 = 44px；低于基准按比例缩小（最低 30px），
+    // 高于基准按屏高增加并封顶 68px。上下都随分辨率连续变化，不再是固定高度。
     let base = if view_h >= BAR_H_REF {
         BAR_H + ((view_h - BAR_H_REF) / BAR_H_REF).min(1.0) * BAR_H_GAIN
     } else {
@@ -160,7 +160,7 @@ pub fn bar_h_for(view_h: f32) -> f32 {
 #[derive(Debug, Clone, Copy)]
 pub struct BarMetrics {
     pub h: f32,
-    pub k: f32, // = h / BAR_H
+    pub k: f32, // = h / BAR_DESIGN_H
 }
 
 impl BarMetrics {

@@ -60,6 +60,9 @@ pub fn logical_size(w: u32, h: u32, _scale: f32) -> (f32, f32) {
 /// 计算桌面网格。view_w/view_h 为客户区逻辑尺寸，bar_h 为任务栏高，
 /// count 为桌面图标总数（只用于把网格横向列数钳到实际需要的列数）。
 pub fn desk_grid(view_w: f32, view_h: f32, bar_h: f32, count: usize) -> DeskGrid {
+    // 横向列数 = 向上取整(图标数 / 每列可放行数)，不按宽度拉伸 Windows 固定 DIP 节距；
+    // 高分辨率通过「一列放更多/更少行」自然重排，见下方 rows 计算。
+    let _ = view_w;
     // 全部为 Windows 实测逻辑常量，不随分辨率缩放（DPI 由 iced 统一折算）。
     let cell_w = DESK_ITEM_W;
     let cell_h = DESK_ITEM_H;
@@ -206,6 +209,31 @@ mod tests {
                 assert!((y1 - y0).abs() < 0.001, "{w}x{h} 第二列首项回到顶部");
             }
         }
+    }
+
+    #[test]
+    fn grid_uses_live_taskbar_height_and_reflows_for_five_resolutions() {
+        // 使用当前任务栏动态高度（不是固定 bar 值）回归五种常见分辨率：
+        // 高分辨率一列放下更多，低分辨率自动换列，每格都不得溢出可用区域。
+        for (w, h, want_cols, want_rows) in [
+            (640.0, 480.0, 3usize, 4usize),
+            (800.0, 600.0, 2, 5),
+            (1280.0, 720.0, 2, 6),
+            (1366.0, 768.0, 2, 7),
+            (1706.0, 1066.0, 1, 9),
+        ] {
+            let bar = bar_h_for(h);
+            let g = desk_grid(w, h, bar, 9);
+            assert_eq!((g.cols, g.rows), (want_cols, want_rows), "{w}x{h} 动态重排");
+            assert!(grid_capacity(&g) >= 9);
+            let gh = g.rows as f32 * g.cell_h + g.pad_y * 2.0;
+            assert!(gh <= h - bar + 0.01, "{w}x{h} 不得被任务栏遮挡");
+            let gw = g.cols as f32 * g.cell_w + g.pad_x * 2.0;
+            assert!(gw <= w + 0.01, "{w}x{h} 不得横向溢出");
+        }
+        // 图标数量增加时，高分辨率仍按列优先自然扩列（网格不是写死 9 格）。
+        let high = desk_grid(1706.0, 1066.0, bar_h_for(1066.0), 20);
+        assert!(high.cols >= 2 && high.rows >= 9 && grid_capacity(&high) >= 20);
     }
 
     #[test]

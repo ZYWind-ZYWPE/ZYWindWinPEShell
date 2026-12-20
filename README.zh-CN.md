@@ -175,7 +175,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 
 ## 源码结构
 
-共 12,830 行 Rust（含 `build.rs`），31 个单元测试。
+共 12,886 行 Rust（含 `build.rs`），33 个单元测试。
 
 ```
 ├─ Cargo.toml / Cargo.lock        # 依赖与发布档（静态 CRT 见 .cargo/config.toml）
@@ -244,7 +244,7 @@ set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
 
 不传这些参数时仍是原来的无边框全屏桌面。
 
-**31 个单元测试**：`layout.rs`（4）不同分辨率保持固定网格指标、列优先排布、名称两行均分、格子不越界与图标居中；`theme.rs`（2）任务栏高度曲线、开始菜单缩放与紧凑高度；`main.rs`（1）`--size` 参数解析；`tools.rs`（8）路径分词、外部接口解析、7z 指令解析、7z 往返解压、Boot.ini 动作顺序、桌面表/模板一致；`wifi.rs`（5）wlanapi 结构体布局与 0 网卡安全切片；`calendar.rs`（5）公历/农历/节气/日历网格；`tool_list.rs`（4）导出 JSON 解析；`icons.rs`（2）分类图标匹配。
+**33 个单元测试**：`layout.rs`（5）不同分辨率保持固定 Windows 网格指标、五种分辨率按实时任务栏高度重排、列优先排布、名称两行均分、格子不越界与图标居中；`theme.rs`（2）任务栏高度曲线、开始菜单缩放与紧凑高度；`main.rs`（2）`--size` 参数解析、界面缩放钳制（低分辨率缩小且普通/高分屏不放大）；`tools.rs`（8）路径分词、外部接口解析、7z 指令解析、7z 往返解压、Boot.ini 动作顺序、桌面表/模板一致；`wifi.rs`（5）wlanapi 结构体布局与 0 网卡安全切片；`calendar.rs`（5）公历/农历/节气/日历网格；`tool_list.rs`（4）导出 JSON 解析；`icons.rs`（2）分类图标匹配。
 
 ---
 

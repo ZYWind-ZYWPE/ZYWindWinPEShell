@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-12,830 lines of Rust incl. `build.rs`; 31 unit tests.
+12,886 lines of Rust incl. `build.rs`; 33 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -244,7 +244,7 @@ set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
 
 Without these options the shell still starts as a borderless fullscreen desktop.
 
-**31 unit tests**: `layout.rs` (4) — fixed grid metrics across resolutions, column-first flow, balanced two-line label split, cell bounds & icon centering; `theme.rs` (2) — taskbar height curve and Start-menu metrics scaling/compactness; `main.rs` (1) — `--size` argument parsing; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
+**33 unit tests**: `layout.rs` (5) — fixed Windows grid metrics across resolutions, live-taskbar reflow over five resolutions, column-first flow, balanced two-line label split, cell bounds & icon centering; `theme.rs` (2) — taskbar height curve and Start-menu metrics scaling/compactness; `main.rs` (2) — `--size` argument parsing and UI scale clamping; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
 
 ---
 
