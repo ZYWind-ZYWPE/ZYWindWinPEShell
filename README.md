@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-12,547 lines of Rust incl. `build.rs`; 27 unit tests.
+12,642 lines of Rust incl. `build.rs`; 28 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -187,7 +187,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf (NOT in repo, see res/font/README.md)
 └─ src/
-   ├─ main.rs      (1193)   # entry, App state, Message/update, subscriptions, window setup
+   ├─ main.rs      (1287)   # entry, App state, Message/update, subscriptions, window setup, debug window size
    ├─ ui.rs        (3234)   # loading screen, desktop, taskbar, Start menu, popups
    ├─ icons.rs      (798)   # vector icon library (24×24 stroke style, canvas paths)
    ├─ sys.rs       (2460)   # paths, processes, volume, network, IME, window enum, COM, logs, power
@@ -232,7 +232,19 @@ cargo test
 
 The release exe is about 35.5 MB (roughly 27 MB is the two embedded fonts).
 
-**27 unit tests**: `layout.rs` (3) — high-res single-column scaling, low-res two-column wrap, cell bounds & icon centering; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
+### Debug window size
+
+For inspecting the layout at different logical resolutions, start with `--size WxH` or set `ZYW_DEBUG_SIZE`. The debug window has a title bar and is resizable; its title shows the live client size, and layout / desktop icons update while dragging:
+
+```bat
+ZYWBoot.exe --size 1366x768
+ZYWBoot.exe --size=800x600
+set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
+```
+
+Without these options the shell still starts as a borderless fullscreen desktop.
+
+**28 unit tests**: `layout.rs` (3) — high-res single-column scaling, low-res two-column wrap, cell bounds & icon centering; `main.rs` (1) — `--size` argument parsing; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
 
 ---
 

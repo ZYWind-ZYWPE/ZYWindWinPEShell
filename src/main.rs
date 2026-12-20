@@ -115,6 +115,8 @@ pub struct App {
     pub boot_rx: Option<Receiver<BootMsg>>,
     /// 客户区尺寸（iced 上报的逻辑像素，已按 DPI 折算），resize 时更新
     pub view_px: (u32, u32),
+    /// 是否通过 `--size` / `ZYW_DEBUG_SIZE` 启动了调试窗口（带标题栏、可拖动缩放）
+    pub debug_window: bool,
     /// UI 自动分辨率缩放系数。1.0 = 用 theme.rs 里的原始尺寸（普通分辨率）；
     /// 低分辨率时由 fit_scale() 自动缩小到 0.6~1.0。只影响元素尺寸，
     /// 不影响 view_size() 的坐标空间。
@@ -233,6 +235,7 @@ impl Default for App {
             clock_day: sys::clock_parts().1,
             boot_rx: Some(rx),
             view_px: (theme::FALLBACK_W as u32, theme::FALLBACK_H as u32),
+            debug_window: false,
             scale: 1.0,
             hw: crate::hw::HwInfo::default(),
             desktop: tools::load_desktop_items(),
@@ -1137,30 +1140,103 @@ fn theme(_app: &App) -> Theme {
     Theme::Light
 }
 
-fn title(_app: &App) -> String {
-    "竹影清风PE启动核心".to_string()
+fn title(app: &App) -> String {
+    if app.debug_window {
+        let (w, h) = app.view_size();
+        format!("竹影清风PE启动核心 · 调试窗口 {:.0}×{:.0}", w, h)
+    } else {
+        "竹影清风PE启动核心".to_string()
+    }
+}
+
+/// 调试接口：从命令行参数取窗口尺寸。
+/// 支持 `--size 1366x768`、`--size=1366x768`（`--debug-size` 同义）。
+fn debug_size_arg(args: &[String]) -> Option<String> {
+    let mut i = 1;
+    while i < args.len() {
+        let a = &args[i];
+        if a == "--size" || a == "--debug-size" {
+            return args.get(i + 1).cloned();
+        }
+        if let Some(v) = a
+            .strip_prefix("--size=")
+            .or_else(|| a.strip_prefix("--debug-size="))
+        {
+            return Some(v.to_string());
+        }
+        i += 1;
+    }
+    None
+}
+
+/// 解析 `宽x高`（逻辑像素，x/X 均可）。范围限制在 320×240 ~ 7680×4320。
+fn parse_window_size(raw: &str) -> Option<(f32, f32)> {
+    let s = raw.trim();
+    let sep = s.find(|c| c == 'x' || c == 'X')?;
+    let w: u32 = s[..sep].trim().parse().ok()?;
+    let h: u32 = s[sep + 1..].trim().parse().ok()?;
+    if (320..=7680).contains(&w) && (240..=4320).contains(&h) {
+        Some((w as f32, h as f32))
+    } else {
+        None
+    }
+}
+
+/// 读取调试窗口尺寸：优先命令行 `--size`，其次环境变量 `ZYW_DEBUG_SIZE`。
+fn debug_window_size() -> Option<(f32, f32)> {
+    let args: Vec<String> = std::env::args().collect();
+    let raw = debug_size_arg(&args).or_else(|| std::env::var("ZYW_DEBUG_SIZE").ok())?;
+    match parse_window_size(&raw) {
+        Some(size) => Some(size),
+        None => {
+            sys::log(
+                "WARN",
+                &format!("忽略无效的调试窗口尺寸：{}（用法：--size 1366x768）", raw),
+            );
+            None
+        }
+    }
 }
 
 /* ============================ 入口 ============================ */
 fn main() -> iced::Result {
     // DPI 感知要在建窗口之前打开，否则 GetSystemMetrics 拿到的是被虚拟化的尺寸
     sys::enable_dpi_awareness();
-    sys::log("INFO", "ZYWBoot 启动：内嵌字体已注册，窗口=无边框全屏");
+    let debug_size = debug_window_size();
+    if debug_size.is_some() {
+        let (w, h) = debug_size.unwrap();
+        sys::log(
+            "INFO",
+            &format!(
+                "ZYWBoot 启动：调试窗口 {}×{}（逻辑像素，可拖动窗口边缘实时缩放）",
+                w, h
+            ),
+        );
+    } else {
+        sys::log("INFO", "ZYWBoot 启动：内嵌字体已注册，窗口=无边框全屏");
+    }
 
-    // ---- 无边框全屏：铺满整个主屏工作区，位置锁 (0,0) ----
-    // 之前是 86%/90% 的普通窗口（decorations: true），用户要求「成为真正的
-    // 自绘桌面」：去掉标题栏/边框、铺满屏幕、resizable:false 防止拖出窗口。
-    // 注意 iced 的 window::Settings::size 收的是**逻辑像素**，
-    // 而 GetSystemMetrics 在 DPI-aware 进程里返回物理像素，所以要除以 scale。
-    let (init_w, init_h) = {
+    // 逻辑屏幕尺寸（iced 的窗口尺寸都是逻辑像素，所以物理像素要除以 DPI 缩放）
+    let (screen_lw, screen_lh) = {
         let d = sys::dpi().max(96) as f32;
         let scale = (d / 96.0).clamp(1.0, 3.0);
         let (sw, sh) = sys::screen_size().unwrap_or((1920, 1080));
-        let work_w = (sw as f32 / scale).max(theme::MIN_VIEW_W);
-        let work_h = (sh as f32 / scale).max(theme::MIN_VIEW_H);
-        // 全屏：整个工作区都归我们，不再乘 0.86 / 0.90
-        (work_w, work_h)
+        ((sw as f32 / scale).max(theme::MIN_VIEW_W), (sh as f32 / scale).max(theme::MIN_VIEW_H))
     };
+
+    // ---- 常规模式：无边框全屏铺满主屏工作区，位置锁 (0,0) ----
+    // 调试模式（--size / ZYW_DEBUG_SIZE）：按指定客户区尺寸开一个带标题栏、
+    // 可拖动边缘缩放的窗口，方便直接观察不同分辨率下的布局表现。
+    let (init_w, init_h, init_x, init_y) = match debug_size {
+        Some((w, h)) => (
+            w,
+            h,
+            ((screen_lw - w) * 0.5).max(0.0),
+            ((screen_lh - h) * 0.5).max(0.0),
+        ),
+        None => (screen_lw, screen_lh, 0.0, 0.0),
+    };
+    let debug_mode = debug_size.is_some();
 
     iced::application(title, update, ui::view)
         // 内嵌 CJK 字体字节（关键：不加载系统字体，PE 里必然没有中文字形 → 方块）
@@ -1172,11 +1248,11 @@ fn main() -> iced::Result {
         .subscription(subscription)
         .window(iced::window::Settings {
             size: iced::Size::new(init_w, init_h),
-            position: iced::window::Position::Specific(iced::Point { x: 0.0, y: 0.0 }),
-            // 无边框：去掉标题栏与窗口边框
-            decorations: false,
-            // 自绘桌面不允许改变大小（否则用户能拖出一个「窗口中的窗口」）
-            resizable: false,
+            position: iced::window::Position::Specific(iced::Point { x: init_x, y: init_y }),
+            // 常规无边框；调试窗口带标题栏，方便看到当前尺寸并拖动边缘缩放
+            decorations: debug_mode,
+            // 自绘桌面不允许改变大小；调试模式允许拖动缩放观察实时布局
+            resizable: debug_mode,
             ..Default::default()
         })
         .run_with(move || {
@@ -1187,6 +1263,25 @@ fn main() -> iced::Result {
                     .map(move |s| (s.width as u32, s.height as u32)),
                 None => Task::none(),
             });
-            (App::default(), probe.map(|(w, h)| Message::Resized(w, h)))
+            let mut app = App::default();
+            app.debug_window = debug_mode;
+            (app, probe.map(|(w, h)| Message::Resized(w, h)))
         })
+}
+
+#[cfg(test)]
+mod debug_size_tests {
+    use super::*;
+
+    #[test]
+    fn parses_debug_size_arg_and_value() {
+        let a1 = vec!["ZYWBoot.exe".to_string(), "--size".to_string(), "1366x768".to_string()];
+        assert_eq!(debug_size_arg(&a1).as_deref(), Some("1366x768"));
+        let a2 = vec!["ZYWBoot.exe".to_string(), "--size=1024X768".to_string()];
+        assert_eq!(debug_size_arg(&a2).as_deref(), Some("1024X768"));
+        assert_eq!(parse_window_size("800x600"), Some((800.0, 600.0)));
+        assert_eq!(parse_window_size("1366*768"), None);
+        assert_eq!(parse_window_size("0x768"), None);
+        assert_eq!(parse_window_size("bad"), None);
+    }
 }

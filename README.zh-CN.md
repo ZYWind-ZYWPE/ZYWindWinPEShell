@@ -175,7 +175,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 
 ## 源码结构
 
-共 12,547 行 Rust（含 `build.rs`），27 个单元测试。
+共 12,642 行 Rust（含 `build.rs`），28 个单元测试。
 
 ```
 ├─ Cargo.toml / Cargo.lock        # 依赖与发布档（静态 CRT 见 .cargo/config.toml）
@@ -187,7 +187,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf（不入库，见 res/font/README.md）
 └─ src/
-   ├─ main.rs      (1193)   # 入口、App 状态、Message/update、订阅、窗口设置
+   ├─ main.rs      (1287)   # 入口、App 状态、Message/update、订阅、窗口设置、调试窗口尺寸
    ├─ ui.rs        (3234)   # 加载界面 / 桌面 / 任务栏 / 开始菜单 / 浮层
    ├─ icons.rs      (798)   # 矢量图标库（24×24 描边风格，canvas 路径）
    ├─ sys.rs       (2460)   # 路径、进程、音量、网络、输入法、窗口枚举、COM、日志、电源
@@ -232,7 +232,19 @@ cargo test
 
 发布版 exe 约 35.5 MB（其中约 27 MB 为两套内嵌字体）。
 
-**27 个单元测试**：`layout.rs`（3）高分屏单列缩放、低分屏两列换行、格子不越界与图标居中；`tools.rs`（8）路径分词、外部接口解析、7z 指令解析、7z 往返解压、Boot.ini 动作顺序、桌面表/模板一致；`wifi.rs`（5）wlanapi 结构体布局与 0 网卡安全切片；`calendar.rs`（5）公历/农历/节气/日历网格；`tool_list.rs`（4）导出 JSON 解析；`icons.rs`（2）分类图标匹配。
+### 调试窗口尺寸
+
+要看不同逻辑分辨率下的界面表现，可用 `--size 宽x高` 启动，或设置环境变量 `ZYW_DEBUG_SIZE`。调试窗口带标题栏、可拖动边缘缩放，标题实时显示当前客户区尺寸，拖动时桌面图标和布局同步刷新：
+
+```bat
+ZYWBoot.exe --size 1366x768
+ZYWBoot.exe --size=800x600
+set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
+```
+
+不传这些参数时仍是原来的无边框全屏桌面。
+
+**28 个单元测试**：`layout.rs`（3）高分屏单列缩放、低分屏两列换行、格子不越界与图标居中；`main.rs`（1）`--size` 参数解析；`tools.rs`（8）路径分词、外部接口解析、7z 指令解析、7z 往返解压、Boot.ini 动作顺序、桌面表/模板一致；`wifi.rs`（5）wlanapi 结构体布局与 0 网卡安全切片；`calendar.rs`（5）公历/农历/节气/日历网格；`tool_list.rs`（4）导出 JSON 解析；`icons.rs`（2）分类图标匹配。
 
 ---
 
