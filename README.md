@@ -39,7 +39,7 @@ ZYWindWinPEShell is a **single-file, fully self-drawn, config-externalized** alt
 
 ## Features
 
-- **Boot loading screen** — Deep-gray vertical step list modeled after EasyU: shows every `Boot.ini` step, ticks each item green when done (red cross on failure), highlights the running step, and reserves one fixed line under it where long commands wrap and scroll vertically line by line; the whole list scrolls vertically to follow the active step when it overflows, with a bottom copyright line and resolution-adaptive scaling.
+- **Boot loading screen** — Deep-gray vertical step list modeled after EasyU: shows every `Boot.ini` step with a heuristic flow icon (gear / wrench / chip) beside the centered title and a status mark at the far left (animated ring while running, green tick when done, red cross on failure). Under the active step, one fixed-height line centers the current command: it turns green on success or red on failure, scrolls vertically when switching to the next command, and wraps into line-by-line vertical scrolling when too long. The whole list scrolls to follow the active step when it overflows; standard copyright line at the bottom, all metrics resolution-adaptive.
 - **Self-drawn desktop** — Borderless fullscreen window with DPI awareness; 9 fixed vector-icon shortcuts on a Windows-metric desktop grid (76×98.67 px logical cell pitch, 40 px vector icons, 11.5 px labels with balanced two-line centered wrapping). The grid flows top-to-bottom column-first like Explorer: each column is filled as far as vertical space allows before wrapping to the next column (vertical pitch may compress slightly from 98.67 to no less than 94 logical px when that avoids an early wrap); the last column uses the remaining icons. Each icon's target exe is mapped by `Desktop.ini` index.
 - **Hardware panel (top-right)** — CPU model & cores, motherboard model / vendor / firmware / boot mode, RAM total & per-slot SMBIOS info, disk model / capacity / partition style / bus type; all via Win32 registry, SMBIOS and `DeviceIoControl` (no WMI). Includes 10-accent theme palette, credits, and a Breeze10 `Go →` entry.
 - **Taskbar** — Start button, running-window buttons with real extracted exe icons (click switch/minimize/restore, right-click close via `WM_CLOSE`); height stays at a normal 44px across 480–1440 logical heights (never shrinks on low-resolution screens) and grows smoothly to 52px for 4K logical heights (2160); all metrics scale from it.
@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-13,009 lines of Rust incl. `build.rs`; 33 unit tests.
+13,335 lines of Rust incl. `build.rs`; 34 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -187,12 +187,12 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf (NOT in repo, see res/font/README.md)
 └─ src/
-   ├─ main.rs      (1332)   # entry, App state, Message/update, subscriptions, window setup, debug window size
-   ├─ boot.rs       (400)   # boot loading screen (vertical step list, ticks, vertical command scroll)
+   ├─ main.rs      (1352)   # entry, App state, Message/update, subscriptions, window setup, debug window size
+   ├─ boot.rs       (704)   # boot loading screen (step icons/ticks, command colors & vertical scroll, spinner)
    ├─ ui.rs        (2975)   # desktop, taskbar, Start menu, popups
    ├─ icons.rs      (797)   # vector icon library (24×24 stroke style, canvas paths)
    ├─ sys.rs       (2459)   # paths, processes, volume, network, IME, window enum, COM, logs, power
-   ├─ tools.rs     (1394)   # Boot.ini / Desktop.ini parsing, actions, external interfaces, 7z
+   ├─ tools.rs     (1396)   # Boot.ini / Desktop.ini parsing, actions, external interfaces, 7z
    ├─ tool_list.rs  (376)   # ZYWToolBox export: invocation & JSON parsing
    ├─ wifi.rs      (1274)   # wlanapi scan / connect / internet probe
    ├─ hw.rs         (542)   # CPU / board / RAM / disk via registry, SMBIOS, DeviceIoControl
@@ -231,7 +231,7 @@ cargo build --release
 cargo test
 ```
 
-The release exe is about 35.5 MB (roughly 27 MB is the two embedded fonts).
+The release exe is about 35.6 MB (roughly 27 MB is the two embedded fonts).
 
 ### Debug window size
 
@@ -245,7 +245,7 @@ set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
 
 Without these options the shell still starts as a borderless fullscreen desktop.
 
-**33 unit tests**: `layout.rs` (5) — fixed Windows grid metrics across resolutions, live-taskbar reflow over five resolutions, dense column-first flow, balanced two-line label split, cell bounds & icon centering; `theme.rs` (2) — taskbar height curve and Start-menu metrics scaling/compactness; `main.rs` (2) — `--size` argument parsing and UI scale clamping; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
+**34 unit tests**: `layout.rs` (5) — fixed Windows grid metrics across resolutions, live-taskbar reflow over five resolutions, dense column-first flow, balanced two-line label split, cell bounds & icon centering; `theme.rs` (2) — taskbar height curve and Start-menu metrics scaling/compactness; `main.rs` (2) — `--size` argument parsing and UI scale clamping; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching; `boot.rs` (1) — heuristic step-icon matching.
 
 ---
 
