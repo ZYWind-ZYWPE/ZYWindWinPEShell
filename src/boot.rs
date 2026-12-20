@@ -171,7 +171,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         .iter()
         .map(|&(_, w)| w)
         .fold(0.0f32, f32::max);
-    let icon_r = 8.5 * s;
+    let icon_r = 9.5 * s;
     let icon_cx = l.block_x + l.block_w * 0.5 - max_title_w * 0.5 - 9.0 * s - icon_r;
     for (i, r) in app.boot_steps.iter().enumerate() {
         let item_y = l.list_top + i as f32 * l.stride - scroll_off;
@@ -280,6 +280,7 @@ pub fn view(app: &App) -> Element<'_, Message> {
         block_x: l.block_x,
         block_w: l.block_w,
         icon_cx,
+        spin_t: app.boot_spin_t,
         rows: decor_rows,
         seps,
     };
@@ -396,6 +397,7 @@ struct BootDecor {
     block_x: f32,
     block_w: f32,
     icon_cx: f32,
+    spin_t: f32,
     rows: Vec<DecorRow>,
     seps: Vec<f32>,
 }
@@ -419,10 +421,37 @@ impl canvas::Program<Message> for BootDecor {
             let cy = row.cy;
             // 对勾/红叉固定在这一行的最左侧；所有流程图标统一对齐到同一列
             let cx = self.block_x + 10.0 * s;
-            let icon_r = 8.5 * s;
+            let icon_r = 9.5 * s;
             let icon_cx = self.icon_cx;
 
             match row.state {
+                StepState::Running => {
+                    // 执行中：最左侧显示旋转的圆环指示器
+                    let r = 6.0 * s;
+                    let start = self.spin_t * 5.2;
+                    let sweep = 4.2f32;
+                    let n = 24;
+                    let arc = canvas::Path::new(|p| {
+                        for i in 0..=n {
+                            let t = i as f32 / n as f32;
+                            let a = start + sweep * t;
+                            let pt = Point::new(cx + r * a.cos(), cy + r * a.sin());
+                            if i == 0 {
+                                p.move_to(pt);
+                            } else {
+                                p.line_to(pt);
+                            }
+                        }
+                    });
+                    frame.stroke(
+                        &arc,
+                        canvas::Stroke::default()
+                            .with_color(BOOT_TITLE_RUN)
+                            .with_width(2.2 * s)
+                            .with_line_cap(canvas::LineCap::Round)
+                            .with_line_join(canvas::LineJoin::Round),
+                    );
+                }
                 StepState::Done => {
                     let tick = canvas::Path::new(|p| {
                         p.move_to(Point::new(cx - 8.0 * s, cy));
@@ -453,7 +482,7 @@ impl canvas::Program<Message> for BootDecor {
                             .with_line_cap(canvas::LineCap::Round),
                     );
                 }
-                StepState::Running | StepState::Pending => {}
+                StepState::Pending => {}
             }
 
             let color = match row.state {
@@ -482,112 +511,135 @@ impl canvas::Program<Message> for BootDecor {
     }
 }
 
-/// 画启动步骤图标：齿轮 / 扳手 / 芯片。全部用填充路径，避免细线被裁掉。
+/// 用闭合四边形 + 两端圆点画一条带圆头的粗线段。
+/// iced 0.13 下直接 stroke 轴对齐直线会因包围盒退化被裁掉，所以统一走填充路径。
+fn boot_seg(f: &mut Frame, a: Point, b: Point, width: f32, color: Color) {
+    let t = width * 0.5;
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len < 1e-3 {
+        f.fill(&canvas::Path::circle(a, t), color);
+        return;
+    }
+    let (nx, ny) = (-dy / len * t, dx / len * t);
+    let p = canvas::Path::new(|path| {
+        path.move_to(Point::new(a.x + nx, a.y + ny));
+        path.line_to(Point::new(b.x + nx, b.y + ny));
+        path.line_to(Point::new(b.x - nx, b.y - ny));
+        path.line_to(Point::new(a.x - nx, a.y - ny));
+        path.close();
+    });
+    f.fill(&p, color);
+    f.fill(&canvas::Path::circle(a, t), color);
+    f.fill(&canvas::Path::circle(b, t), color);
+}
+
+/// 画启动步骤图标：线性齿轮 / 开口扳手 / 芯片，统一线宽与圆头圆角。
 fn draw_boot_icon(frame: &mut Frame, icon: BootIcon, c: Point, r: f32, color: Color) {
-    let fill_poly = |f: &mut Frame, pts: &[Point]| {
-        let p = canvas::Path::new(|b| {
-            b.move_to(pts[0]);
-            for q in &pts[1..] {
-                b.line_to(*q);
-            }
-            b.close();
-        });
-        f.fill(&p, color);
+    let round_stroke = |w: f32| {
+        canvas::Stroke::default()
+            .with_color(color)
+            .with_width(w)
+            .with_line_cap(canvas::LineCap::Round)
+            .with_line_join(canvas::LineJoin::Round)
     };
     match icon {
         BootIcon::Init => {
-            // 齿轮：外圈 + 8 个轮齿 + 轴孔 + 轴心
-            frame.fill(&canvas::Path::circle(c, r * 0.72), color);
+            // 齿轮：环形轮廓 + 8 个圆头轮齿 + 内圈
+            frame.stroke(
+                &canvas::Path::circle(c, r * 0.68),
+                round_stroke(r * 0.22),
+            );
             for i in 0..8 {
                 let a = i as f32 * std::f32::consts::FRAC_PI_4;
                 let (sa, ca) = a.sin_cos();
-                let (nx, ny) = (-sa, ca);
-                let r0 = r * 0.62;
-                let r1 = r * 1.02;
-                let hw = r * 0.17;
-                let p = [
-                    Point::new(c.x + ca * r0 + nx * hw, c.y + sa * r0 + ny * hw),
-                    Point::new(c.x + ca * r1 + nx * hw * 0.72, c.y + sa * r1 + ny * hw * 0.72),
-                    Point::new(c.x + ca * r1 - nx * hw * 0.72, c.y + sa * r1 - ny * hw * 0.72),
-                    Point::new(c.x + ca * r0 - nx * hw, c.y + sa * r0 - ny * hw),
-                ];
-                fill_poly(frame, &p);
+                let p0 = Point::new(c.x + ca * r * 0.60, c.y + sa * r * 0.60);
+                let p1 = Point::new(c.x + ca * r * 0.94, c.y + sa * r * 0.94);
+                boot_seg(frame, p0, p1, r * 0.32, color);
             }
-            frame.fill(&canvas::Path::circle(c, r * 0.38), BOOT_BG);
-            frame.fill(&canvas::Path::circle(c, r * 0.16), color);
+            frame.stroke(
+                &canvas::Path::circle(c, r * 0.25),
+                round_stroke(r * 0.17),
+            );
         }
         BootIcon::Tools => {
-            // 扳手：斜向手柄 + 开口扳头
-            let t = r * 0.20;
-            let (x1, y1) = (c.x - r * 0.89, c.y + r * 0.89);
-            let (x2, y2) = (c.x + r * 0.17, c.y - r * 0.17);
-            let dx = x2 - x1;
-            let dy = y2 - y1;
-            let len = (dx * dx + dy * dy).sqrt().max(1.0);
-            let (nx, ny) = (-dy / len * t, dx / len * t);
-            fill_poly(
-                frame,
-                &[
-                    Point::new(x1 + nx, y1 + ny),
-                    Point::new(x2 + nx, y2 + ny),
-                    Point::new(x2 - nx, y2 - ny),
-                    Point::new(x1 - nx, y1 - ny),
-                ],
+            // 开口扳手：C 形扳头 + 斜向手柄
+            let hc = Point::new(c.x + r * 0.36, c.y - r * 0.36);
+            let hr = r * 0.50;
+            // 缺口朝右上（-45°），弧从左下~右上留口
+            let a0 = -0.165f32;
+            let a1 = 4.878f32;
+            let n = 32;
+            let head = canvas::Path::new(|p| {
+                for i in 0..=n {
+                    let t = i as f32 / n as f32;
+                    let a = a0 + (a1 - a0) * t;
+                    let pt = Point::new(hc.x + hr * a.cos(), hc.y + hr * a.sin());
+                    if i == 0 {
+                        p.move_to(pt);
+                    } else {
+                        p.line_to(pt);
+                    }
+                }
+            });
+            frame.stroke(&head, round_stroke(r * 0.21));
+            let join = Point::new(
+                hc.x + hr * (std::f32::consts::FRAC_PI_4 * 3.0).cos(),
+                hc.y + hr * (std::f32::consts::FRAC_PI_4 * 3.0).sin(),
             );
-            let head = Point::new(c.x + r * 0.31, c.y - r * 0.31);
-            frame.fill(&canvas::Path::circle(head, r * 0.58), color);
-            let jaw = Point::new(c.x + r * 0.61, c.y - r * 0.61);
-            frame.fill(&canvas::Path::circle(jaw, r * 0.34), BOOT_BG);
+            let tail = Point::new(c.x - r * 0.86, c.y + r * 0.86);
+            boot_seg(frame, join, tail, r * 0.21, color);
         }
         BootIcon::Driver => {
-            // 芯片：方形封装 + 四周引脚 + 核心
-            let half = r * 0.62;
-            frame.fill(
+            // 芯片：圆角封装 + 内框 + 四周各 3 根引脚
+            let half = r * 0.60;
+            frame.stroke(
                 &canvas::Path::rounded_rectangle(
                     Point::new(c.x - half, c.y - half),
                     Size::new(half * 2.0, half * 2.0),
                     (r * 0.18).into(),
                 ),
-                color,
+                round_stroke(r * 0.19),
             );
-            frame.fill(
+            let inner = r * 0.30;
+            frame.stroke(
                 &canvas::Path::rounded_rectangle(
-                    Point::new(c.x - r * 0.40, c.y - r * 0.40),
-                    Size::new(r * 0.80, r * 0.80),
-                    (r * 0.10).into(),
+                    Point::new(c.x - inner, c.y - inner),
+                    Size::new(inner * 2.0, inner * 2.0),
+                    (r * 0.08).into(),
                 ),
-                BOOT_BG,
-            );
-            frame.fill(
-                &canvas::Path::rounded_rectangle(
-                    Point::new(c.x - r * 0.21, c.y - r * 0.21),
-                    Size::new(r * 0.42, r * 0.42),
-                    (r * 0.06).into(),
-                ),
-                color,
+                round_stroke(r * 0.16),
             );
             let pin_w = r * 0.16;
-            let pin_l = r * 0.34;
+            let pin_len = r * 0.34;
             for i in 0..3 {
-                let off = (i as f32 - 1.0) * r * 0.42;
-                frame.fill_rectangle(
-                    Point::new(c.x + off - pin_w * 0.5, c.y - half - pin_l),
-                    Size::new(pin_w, pin_l),
+                let off = (i as f32 - 1.0) * r * 0.36;
+                boot_seg(
+                    frame,
+                    Point::new(c.x + off, c.y - half),
+                    Point::new(c.x + off, c.y - half - pin_len),
+                    pin_w,
                     color,
                 );
-                frame.fill_rectangle(
-                    Point::new(c.x + off - pin_w * 0.5, c.y + half),
-                    Size::new(pin_w, pin_l),
+                boot_seg(
+                    frame,
+                    Point::new(c.x + off, c.y + half),
+                    Point::new(c.x + off, c.y + half + pin_len),
+                    pin_w,
                     color,
                 );
-                frame.fill_rectangle(
-                    Point::new(c.x - half - pin_l, c.y + off - pin_w * 0.5),
-                    Size::new(pin_l, pin_w),
+                boot_seg(
+                    frame,
+                    Point::new(c.x - half, c.y + off),
+                    Point::new(c.x - half - pin_len, c.y + off),
+                    pin_w,
                     color,
                 );
-                frame.fill_rectangle(
-                    Point::new(c.x + half, c.y + off - pin_w * 0.5),
-                    Size::new(pin_l, pin_w),
+                boot_seg(
+                    frame,
+                    Point::new(c.x + half, c.y + off),
+                    Point::new(c.x + half + pin_len, c.y + off),
+                    pin_w,
                     color,
                 );
             }
