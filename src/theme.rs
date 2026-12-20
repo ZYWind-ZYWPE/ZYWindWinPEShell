@@ -84,19 +84,24 @@ pub fn mix_white(c: Color, t: f32) -> Color {
 }
 
 /* ============================ 尺寸 ============================ */
-/* 桌面图标：网格自动填充（列优先，先往下填满一列再换列）。
- * 格子尺寸、图标/文字大小和网格行列数都由 layout::desk_grid() 按分辨率算：
- * 高于基准屏高时按比例放大格子和内容；网格从左上角按固定格距铺开，
- * 一列放不下时自动换列。基准 900 逻辑高下图标 36、格距 90×76。 */
-pub const DESK_ICON: f32 = 36.0;      // 桌面图标基准边长（900 逻辑高）
-pub const DESK_ITEM_W: f32 = 90.0;    // 桌面图标基准格宽
-pub const DESK_ITEM_H: f32 = 70.0;    // 桌面图标基准格高（含图标 + 文字 + 内边距）
-pub const DESK_FONT: f32 = 11.0;      // 桌面图标名称基准字号
-pub const DESK_LABEL_GAP: f32 = 3.0;  // 图标与名称间距
-pub const DESK_SPACING: f32 = 6.0;    // 图标格基准间距
-pub const DESK_PAD_X: f32 = 16.0;     // 桌面左边距
-pub const DESK_PAD_Y: f32 = 12.0;     // 桌面上 / 下边距
-pub const DESK_REF_H: f32 = 900.0;    // 图标缩放基准逻辑屏高（也是单列/双列分界）
+/* 桌面图标：网格的节距/名称位置 1:1 复刻 Windows 桌面（逻辑像素，DPI 由系统/iced 折算）。
+ * 以下数值来自 2560×1600@150% 实机测量 Windows 桌面 SysListView32：
+ *   单项宽 114 physical = 76 logical；垂直节距 148 physical = 98.67 logical；
+ *   首项左上角 y=5 physical = 3.33 logical；文字顶距 77 physical = 51.33 logical；
+ *   名称默认 9pt = 12 logical，单行高 26 physical，长名在 76 logical 内折成两行。
+ * 图标：Windows 48 logical 图标画布自带内边距，而本项目的矢量描边图标会画满整个方框，
+ * 同尺寸会显得偏大；这里按用户反馈收紧到 44 logical，并用 ICON_TOP/GAP 把它居中在
+ * Windows 原来的图标矩形中心，名称起点仍严格停在 51.33 logical。 */
+pub const DESK_ICON: f32 = 44.0;          // 矢量图标实际绘制边长（略小于 Windows 48 画布）
+pub const DESK_ITEM_W: f32 = 76.0;        // 单格宽 / 水平节距（114 physical @150%）
+pub const DESK_ITEM_H: f32 = 296.0 / 3.0; // 单格高 / 垂直节距 98.67（148 physical @150%）
+pub const DESK_FONT: f32 = 12.0;          // 名称字号（Windows 默认 9pt）
+pub const DESK_LINE_H: f32 = 17.0;        // 名称行高（单行 26 physical ≈ 17 logical）
+pub const DESK_LABEL_H: f32 = 34.0;       // 名称占位（最多两行，超出裁掉）
+pub const DESK_LABEL_GAP: f32 = 4.0;      // 图标下沿到名称顶部的间隙（补足缩短的图标，名称仍从 51.33 开始）
+pub const DESK_ICON_TOP: f32 = 10.0 / 3.0;// 格顶到图标顶（让 44 图标中心仍在 25.33 logical）
+pub const DESK_PAD_X: f32 = 0.0;          // 桌面左边距（Windows 首列贴边 x=0）
+pub const DESK_PAD_Y: f32 = 10.0 / 3.0;   // 桌面顶距（Windows 首项 y=5 physical）
 
 /* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。
  * 高度不是固定值 —— 见下方 bar_h_for()：按**逻辑屏高**实时算。

@@ -8,13 +8,15 @@
  *  桌面图标占位、图标层坐标两处都要用同一套「格尺寸 / 格数 / 坐标」算法，
  *  必须共用同一个实现，否则改了一处另一处就错位（之前就踩过这个坑）。
  *
- *  核心思想：**网格按分辨率生成，图标放进格子里**。
- *  1. 以 900 逻辑屏高为基准，按 `view_h / 900` 等比放大格子、图标、字号与间距
- *     （纯逻辑像素，DPI 由 iced/winit 折算，这里不再乘 DPI）。
- *  2. 网格从左上角按**固定格距**铺开，格数由可用空间除以格距算出，而不是把
- *     9 个图标的行距拉伸到整屏 —— 这样不会出现间距过大、比例失衡。
- *  3. 图标按**列优先**填格：高分辨率一列有足够行数，9 个图标全部竖排一列；
- *     低分辨率单列行数不够时自然换到第二列。
+ *  核心思想：**复刻 Windows 桌面网格**。
+ *  1. 格宽 76、垂直节距 98.67、字号 12 与图标中心/文字起点全部是逻辑像素常量，
+ *     不随窗口分辨率缩放 —— Windows 桌面图标大小/网格在不同分辨率下
+ *     同样只跟系统 DPI 走（iced 已把逻辑像素折算成物理像素）。
+ *     矢量图标按反馈收紧到 44（Windows 48 画布自带内边距，项目描边图标会画满）。
+ *  2. 网格从左上角按 Windows 实测偏移铺开（首列贴边、首行顶距 3.33），
+ *     每列最多放 floor(可用高 / 节距) 个；放不下才向右开新列。
+ *  3. 图标按**列优先**填格：先从上到下填满第一列，再填第二列（与 Windows
+ *     桌面自动排列完全一致）。
  ******************************************************************************/
 
 use crate::theme::*;
@@ -22,25 +24,25 @@ use crate::theme::*;
 /// 网格计算结果：格尺寸、网格行列数、图标/文字尺寸、格子坐标与格间距。
 #[derive(Debug, Clone, Copy)]
 pub struct DeskGrid {
-    /// 网格总列数 / 总行数（由可用空间与格距算出，不是图标数）
+    /// 网格实际占用的列数 / 每列格数（由可用空间与图标数算出）
     pub cols: usize,
     pub rows: usize,
-    /// 单格宽 / 高（随分辨率缩放）
+    /// 单格宽 / 高（= Windows 水平/垂直节距，固定逻辑像素）
     pub cell_w: f32,
     pub cell_h: f32,
-    /// 横向 / 纵向格间距（随分辨率缩放）
+    /// 横向 / 纵向格间距（Windows 网格节距已含间距，恒为 0）
     pub h_gap: f32,
     pub v_gap: f32,
-    /// 网格左上角外边距（随分辨率缩放）
+    /// 网格左上角外边距（Windows 实测首项偏移）
     pub pad_x: f32,
     pub pad_y: f32,
-    /// 图标边长、名称字号、图标与名称间距（均已按分辨率取整）
+    /// 图标边长、名称字号、图标与名称间距
     pub icon: f32,
     pub font: f32,
     pub icon_gap: f32,
-    /// 名称行高（固定占位，用来在格内垂直居中）
+    /// 名称占位（固定两行高，单行也顶对齐，与 Windows 一致）
     pub label_h: f32,
-    /// 格内顶部留白：图标 + 间距 + 名称在格子内垂直居中
+    /// 格顶到图标顶的留白（让 44 图标的中心落在 Windows 图标矩形中心 25.33 logical）
     pub pad_top: f32,
     /// 每格左上角（客户区坐标），按列优先展开；最多存 64 格（够桌面图标用）
     pub cells: [(f32, f32); 64],
@@ -58,63 +60,39 @@ pub fn logical_size(w: u32, h: u32, _scale: f32) -> (f32, f32) {
 /// 计算桌面网格。view_w/view_h 为客户区逻辑尺寸，bar_h 为任务栏高，
 /// count 为桌面图标总数（只用于把网格横向列数钳到实际需要的列数）。
 pub fn desk_grid(view_w: f32, view_h: f32, bar_h: f32, count: usize) -> DeskGrid {
-    // 高于基准屏高时整体等比放大；低于基准保持基准尺寸，
-    // 这样低分辨率单列装不下时会自然换成两列。
-    let scale = (view_h / DESK_REF_H).clamp(1.0, 3.0);
-    let cell_w = (DESK_ITEM_W * scale).round();
-    let cell_h = (DESK_ITEM_H * scale).round();
-    let h_gap = (DESK_SPACING * scale).round();
-    let v_gap = h_gap;
-    let pad_x = (DESK_PAD_X * scale).round();
-    let pad_y = (DESK_PAD_Y * scale).round();
-    let icon = (DESK_ICON * scale).round();
-    let font = (DESK_FONT * scale).round();
-    let icon_gap = (DESK_LABEL_GAP * scale).round();
-    let label_h = (font * 1.4).round();
-    let content_h = icon + icon_gap + label_h;
-    let pad_top = ((cell_h - content_h) / 2.0).max(0.0);
+    // 全部为 Windows 实测逻辑常量，不随分辨率缩放（DPI 由 iced 统一折算）。
+    let cell_w = DESK_ITEM_W;
+    let cell_h = DESK_ITEM_H;
+    let h_gap = 0.0;
+    let v_gap = 0.0;
+    let pad_x = DESK_PAD_X;
+    let pad_y = DESK_PAD_Y;
+    let icon = DESK_ICON;
+    let font = DESK_FONT;
+    let icon_gap = DESK_LABEL_GAP;
+    let label_h = DESK_LABEL_H;
+    let pad_top = DESK_ICON_TOP;
 
-    // 网格铺满可用区域（按固定格距），行列数由空间反算
-    let avail_w = (view_w - pad_x * 2.0).max(1.0);
-    // 纵向可用高 = 客户区高 - 任务栏高 - 上下外边距
+    // 可用高：扣掉任务栏与上下顶距；横向按 Windows 网格节距从左贴边铺开。
     let avail_h = (view_h - bar_h - pad_y * 2.0).max(1.0);
-    let fit_cols = (((avail_w + h_gap) / (cell_w + h_gap)).floor().max(1.0) as usize).clamp(1, 64);
-    let fit_rows = (((avail_h + v_gap) / (cell_h + v_gap)).floor().max(1.0) as usize).clamp(1, 64);
+    let fit_rows = (avail_h / cell_h).floor().max(1.0) as usize;
 
-    // 列数策略：高分辨率（≥ 基准屏高）一列竖排；低分辨率两列竖排，
-    // 两列仍放不下（极矮屏）时再继续加列。行数按图标数均分，各列尽量均衡。
-    let mut cols = if count <= 1 {
-        1
-    } else if view_h >= DESK_REF_H {
+    // 列优先填格：每列最多 fit_rows 个，先竖着填满第一列，再向右开列。
+    let rows = fit_rows.min(count.max(1)).clamp(1, 64);
+    let cols = if count == 0 {
         1
     } else {
-        2
+        ((count + rows - 1) / rows).clamp(1, 64)
     };
-    let mut rows = if count > 0 {
-        (count + cols - 1) / cols
-    } else {
-        1
-    };
-    let max_cols = count.max(1).min(fit_cols);
-    while rows > fit_rows && cols < max_cols {
-        cols += 1;
-        rows = (count + cols - 1) / cols;
-    }
-    cols = cols.min(max_cols.max(1));
 
-    // 列优先填充：第 col 列的第 row 行 -> 下标 col*rows + row
     let mut cells = [(0.0f32, 0.0f32); 64];
-    for col in 0..cols {
-        for row in 0..rows {
-            let i = col * rows + row;
-            if i >= 64 {
-                break;
-            }
-            cells[i] = (
-                pad_x + col as f32 * (cell_w + h_gap),
-                pad_y + row as f32 * (cell_h + v_gap),
-            );
-        }
+    for i in 0..count.min(64) {
+        let col = i / rows;
+        let row = i % rows;
+        cells[i] = (
+            pad_x + col as f32 * cell_w,
+            pad_y + row as f32 * cell_h,
+        );
     }
 
     DeskGrid {
@@ -164,58 +142,66 @@ mod tests {
     use super::*;
 
     #[test]
-    fn high_res_is_single_column_and_scales_up() {
-        let g900 = desk_grid(1440.0, 900.0, 48.0, 9);
-        assert_eq!((g900.cols, g900.rows), (1, 9), "900 逻辑高一列排 9 个");
-        assert_eq!((g900.icon, g900.font), (36.0, 11.0));
-
-        let g1080 = desk_grid(1920.0, 1080.0, 48.0, 9);
-        assert_eq!((g1080.cols, g1080.rows), (1, 9), "1080 逻辑高仍是一列 9 行");
-        assert!(g1080.cell_w > g900.cell_w && g1080.cell_h > g900.cell_h);
-        assert!(g1080.icon > g900.icon && g1080.font > g900.font);
-
-        let g4k = desk_grid(3840.0, 2160.0, 72.0, 9);
-        assert_eq!((g4k.cols, g4k.rows), (1, 9), "4K 100% 仍是一列");
-        assert!(g4k.cell_w >= g1080.cell_w * 1.9, "格子随分辨率放大");
-        assert!(g4k.cell_h >= g1080.cell_h * 1.9);
-        assert!(g4k.icon >= g1080.icon * 1.9, "图标随格子放大");
-        assert!(g4k.font >= g1080.font * 1.9, "字号随格子放大");
+    fn windows_metrics_are_fixed_across_resolutions() {
+        // Windows 桌面网格只随系统 DPI（由逻辑像素折算），不随分辨率缩放缓动
+        for (w, h, bar) in [
+            (3840.0, 2160.0, 64.0),
+            (2560.0, 1440.0, 48.0),
+            (1920.0, 1080.0, 40.0),
+            (1706.0, 1066.0, 40.0),
+            (1366.0, 768.0, 40.0),
+            (800.0, 600.0, 40.0),
+        ] {
+            let g = desk_grid(w, h, bar, 9);
+            assert_eq!((g.icon, g.font), (44.0, 12.0), "{w}x{h} 图标/字号");
+            assert_eq!((g.cell_w, g.cell_h), (76.0, 296.0 / 3.0), "{w}x{h} 网格节距");
+            assert_eq!((g.h_gap, g.v_gap), (0.0, 0.0));
+            assert_eq!((g.pad_x, g.pad_y), (0.0, 10.0 / 3.0));
+            assert_eq!(g.label_h, 34.0);
+        }
     }
 
     #[test]
-    fn low_res_wraps_to_two_columns() {
+    fn windows_column_first_flow() {
         for (w, h, want_cols, want_rows) in [
-            (1366.0, 768.0, 2usize, 5usize),
-            (1280.0, 720.0, 2, 5),
-            (1024.0, 768.0, 2, 5),
-            (800.0, 600.0, 2, 5),
-            (640.0, 480.0, 2, 5),
-            (640.0, 360.0, 3, 3),
+            (1706.0, 1066.0, 1usize, 9usize), // 全屏高：9 个一列
+            (1366.0, 768.0, 2, 7),             // 一列能放 7 个：7 + 2
+            (1280.0, 720.0, 2, 6),             // 一列 6 个：6 + 3
+            (1024.0, 768.0, 2, 7),
+            (800.0, 600.0, 2, 5),              // 一列 5 个：5 + 4
+            (640.0, 480.0, 3, 4),              // 一列 4 个：4 + 4 + 1
+            (640.0, 360.0, 3, 3),              // 一列 3 个：3 × 3
         ] {
-            let g = desk_grid(w, h, 48.0, 9);
-            assert_eq!((g.cols, g.rows), (want_cols, want_rows), "{w}x{h} 网格行列");
+            let g = desk_grid(w, h, 40.0, 9);
+            assert_eq!((g.cols, g.rows), (want_cols, want_rows), "{w}x{h} 列优先行列");
             assert!(grid_capacity(&g) >= 9);
-            // 第 want_rows+1 个图标（索引 want_rows）应换到第二列
-            let (x0, _) = g.cells[0];
-            let (x1, _) = g.cells[want_rows];
-            assert!(x1 > x0 + g.cell_w, "{w}x{h} 应换列排布");
+            // 列优先：若发生换列，第 want_rows 个图标（第二列首项）换到 x=76 且回到顶部
+            let (x0, y0) = g.cells[0];
+            assert_eq!(x0, 0.0);
+            if want_cols > 1 {
+                let (x1, y1) = g.cells[want_rows];
+                assert_eq!(x1, g.cell_w, "{w}x{h} 第二列 x");
+                assert!((y1 - y0).abs() < 0.001, "{w}x{h} 第二列首项回到顶部");
+            }
         }
     }
 
     #[test]
     fn cells_stay_inside_available_area_and_icons_centered() {
         for (w, h, bar) in [
-            (3840.0, 2160.0, 72.0),
-            (2560.0, 1440.0, 56.0),
-            (1920.0, 1080.0, 48.0),
-            (1440.0, 900.0, 48.0),
-            (1366.0, 768.0, 48.0),
-            (800.0, 600.0, 48.0),
+            (3840.0, 2160.0, 64.0),
+            (2560.0, 1440.0, 48.0),
+            (1920.0, 1080.0, 40.0),
+            (1706.0, 1066.0, 40.0),
+            (1366.0, 768.0, 40.0),
+            (800.0, 600.0, 40.0),
+            (640.0, 360.0, 40.0),
         ] {
             let g = desk_grid(w, h, bar, 9);
             assert!(g.pad_top >= 0.0);
-            assert!(g.v_gap > 0.0);
-            let (gw, gh) = grid_extent(&g);
+            // 只检查网格实际占用（cols × rows 的包围盒）
+            let gw = g.cols as f32 * g.cell_w;
+            let gh = g.rows as f32 * g.cell_h;
             assert!(g.pad_x * 2.0 + gw <= w + 0.01, "{w}x{h} 横向溢出");
             assert!(g.pad_y * 2.0 + gh <= (h - bar) + 0.01, "{w}x{h} 纵向溢出");
             // 图标中心落在所属格子内部且水平居中

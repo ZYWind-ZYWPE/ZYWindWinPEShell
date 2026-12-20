@@ -40,7 +40,7 @@ use iced::advanced::widget::{self, operation::Operation, tree::Tree, Widget};
 use iced::advanced::{mouse, renderer, Clipboard, Shell};
 use iced::widget::button::Style as BtnStyle;
 use iced::widget::container::Style as CtStyle;
-use iced::widget::text::Style as TxStyle;
+use iced::widget::text::{LineHeight, Style as TxStyle, Wrapping};
 
 use crate::icons::{Icon, IconItem};
 use crate::tools::StepState;
@@ -961,17 +961,23 @@ fn build_desktop(app: &App) -> Element<'_, Message> {
                 Length::Fixed(grid.icon),
                 Length::Fixed(grid.icon),
             );
-            // 图标 + 间距 + 名称整体在格内垂直居中（顶部留白 pad_top 由 layout 算），
+            // 图标 + 名称顶对齐（Windows 桌面项：图标位图顶距 1.33 logical，
+            // 名称紧贴图标下沿、最多两行，超出由固定高度裁掉）。
             // 图标中心与图标层 cell_center() 严格同源。
             let label = container(
                 text(it.name.clone())
                     .size(grid.font)
+                    .line_height(LineHeight::Absolute(iced::Pixels(DESK_LINE_H)))
+                    .wrapping(Wrapping::WordOrGlyph)
+                    .width(Length::Fill)
+                    .align_x(Alignment::Center)
                     .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
             )
             .width(Length::Fill)
             .height(Length::Fixed(grid.label_h))
             .align_x(Alignment::Center)
-            .align_y(Alignment::Center);
+            .align_y(Alignment::Start)
+            .clip(true);
             let content = container(
                 column![slot, label]
                     .spacing(grid.icon_gap)

@@ -40,7 +40,7 @@ ZYWindWinPEShell 是一套**单文件、全自绘、配置外置**的替代方�
 ## 功能
 
 - **启动加载界面**：按 `Boot.ini` 顺序列出全部步骤与真实命令行，逐条执行、逐条打勾（未开始 / 进行中 / 完成 / 失败），带进度条与失败汇总。
-- **自绘桌面**：无边框全屏窗口 + DPI 感知；左侧 9 个固定矢量桌面图标，列优先排布。格子尺寸、图标/字号与网格行列数按分辨率自适应：网格从左上角按固定格距铺开，不再按图标数把行距拉伸到整屏；900p 及以上一列竖排并按比例放大格子与图标，低分辨率自动换成两列。每个图标启动的程序由 `Desktop.ini` 序号关联。
+- **自绘桌面**：无边框全屏窗口 + DPI 感知；左侧 9 个固定矢量桌面图标，采用 Windows 实测网格（逻辑格子节距 76×98.67 px、矢量图标 44 px、名称 12 px 居中且最多两行折行）。网格与资源管理器一致按列优先从上往下填充：每列放满任务栏上方能容纳的图标数后再换下一列。每个图标启动的程序由 `Desktop.ini` 序号关联。
 - **硬件面板（右上角）**：处理器型号与核心数、主板型号 / 厂商 / 固件 / 启动方式、内存总量与每条插槽 SMBIOS 信息、硬盘型号 / 容量 / 分区表 / 类别；全部走 Win32 注册表、SMBIOS、`DeviceIoControl`（不用 WMI）。含 10 套强调色板、署名与 Breeze10 `Go →` 入口。
 - **任务栏**：开始按钮 + 运行中程序按钮（提取真实 exe 图标，左键切换 / 最小化 / 置前，右键 `WM_CLOSE` 关闭）；高度随逻辑屏高自适应（1080 → 48px，2160 → 72px，上限 78px），格子与图标等比派生。
 - **任务栏右键菜单**：任务管理器、命令提示符（管理员）。
@@ -175,7 +175,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 
 ## 源码结构
 
-共 12,654 行 Rust（含 `build.rs`），28 个单元测试。
+共 12,650 行 Rust（含 `build.rs`），28 个单元测试。
 
 ```
 ├─ Cargo.toml / Cargo.lock        # 依赖与发布档（静态 CRT 见 .cargo/config.toml）
@@ -188,18 +188,18 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf（不入库，见 res/font/README.md）
 └─ src/
    ├─ main.rs      (1287)   # 入口、App 状态、Message/update、订阅、窗口设置、调试窗口尺寸
-   ├─ ui.rs        (3234)   # 加载界面 / 桌面 / 任务栏 / 开始菜单 / 浮层
-   ├─ icons.rs      (798)   # 矢量图标库（24×24 描边风格，canvas 路径）
-   ├─ sys.rs       (2460)   # 路径、进程、音量、网络、输入法、窗口枚举、COM、日志、电源
-   ├─ tools.rs     (1395)   # Boot.ini / Desktop.ini 解析、动作、外置接口、7z 解压
-   ├─ tool_list.rs  (377)   # ZYWToolBox export: 调用与 JSON 解析
-   ├─ wifi.rs      (1275)   # wlanapi 扫描 / 连接 / 因特网探测
-   ├─ hw.rs         (543)   # 注册表 + SMBIOS + DeviceIoControl 硬件探测
-   ├─ theme.rs      (267)   # 配色、10 套强调色、布局常量、BarMetrics
-   ├─ calendar.rs   (384)   # 公历 / 农历 / 节气 / 节日计算
-   ├─ lunar_table.rs(228)   # 农历数据表
-   ├─ layout.rs     (230)   # 桌面图标网格布局（按分辨率自适应格尺寸与行列数）
-   └─ fonts.rs       (72)   # 内嵌字体注册
+   ├─ ui.rs        (3240)   # 加载界面 / 桌面 / 任务栏 / 开始菜单 / 浮层
+   ├─ icons.rs      (797)   # 矢量图标库（24×24 描边风格，canvas 路径）
+   ├─ sys.rs       (2459)   # 路径、进程、音量、网络、输入法、窗口枚举、COM、日志、电源
+   ├─ tools.rs     (1394)   # Boot.ini / Desktop.ini 解析、动作、外置接口、7z 解压
+   ├─ tool_list.rs  (376)   # ZYWToolBox export: 调用与 JSON 解析
+   ├─ wifi.rs      (1274)   # wlanapi 扫描 / 连接 / 因特网探测
+   ├─ hw.rs         (542)   # 注册表 + SMBIOS + DeviceIoControl 硬件探测
+   ├─ theme.rs      (272)   # 配色、10 套强调色、布局常量、BarMetrics
+   ├─ calendar.rs   (383)   # 公历 / 农历 / 节气 / 节日计算
+   ├─ lunar_table.rs(227)   # 农历数据表
+   ├─ layout.rs     (215)   # Windows 实测桌面网格布局（76×98.67 节距、44 px 图标）
+   └─ fonts.rs       (71)   # 内嵌字体注册
 ```
 
 ---
@@ -244,7 +244,7 @@ set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
 
 不传这些参数时仍是原来的无边框全屏桌面。
 
-**28 个单元测试**：`layout.rs`（3）高分屏单列缩放、低分屏两列换行、格子不越界与图标居中；`main.rs`（1）`--size` 参数解析；`tools.rs`（8）路径分词、外部接口解析、7z 指令解析、7z 往返解压、Boot.ini 动作顺序、桌面表/模板一致；`wifi.rs`（5）wlanapi 结构体布局与 0 网卡安全切片；`calendar.rs`（5）公历/农历/节气/日历网格；`tool_list.rs`（4）导出 JSON 解析；`icons.rs`（2）分类图标匹配。
+**28 个单元测试**：`layout.rs`（3）不同分辨率保持 Windows 固定网格指标、列优先排布、格子不越界与图标居中；`main.rs`（1）`--size` 参数解析；`tools.rs`（8）路径分词、外部接口解析、7z 指令解析、7z 往返解压、Boot.ini 动作顺序、桌面表/模板一致；`wifi.rs`（5）wlanapi 结构体布局与 0 网卡安全切片；`calendar.rs`（5）公历/农历/节气/日历网格；`tool_list.rs`（4）导出 JSON 解析；`icons.rs`（2）分类图标匹配。
 
 ---
 
@@ -261,7 +261,7 @@ set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
 
 - 仅支持 Windows / WinPE；x64 为主，x86 可编译但未充分实测。
 - WiFi 连接依赖系统 `wlanapi.dll` 导出完整；精简 PE 可能只能看列表。
-- 桌面图标固定 9 个；网格会按分辨率自适应格尺寸与行列数，但不支持拖拽排序。
+- 桌面图标固定 9 个；网格复刻 Windows 资源管理器实测指标（76×98.67 px 节距、44 px 矢量图标、列优先填充），但不支持拖拽排序。
 - 主题仅切换强调色，无整套浅色/深色皮肤。
 - 未做单实例保护，重复启动会出现两个外壳进程。
 - `7zextract` 为整包同步解压，超大压缩包会多等待一段时间。
