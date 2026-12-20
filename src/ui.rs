@@ -937,11 +937,7 @@ fn win_menu_popup(app: &App, i: usize) -> Element<'_, Message> {
 }
 
 /* ------------------------------------------------------------------
- *  桌面图标网格：3 列。图标位置留空（由图标层画），这里只放透明占位
- *  + 文字 + 点击区域，保证占位与图标层坐标严格同源。
- * ------------------------------------------------------------------ */
-/* ------------------------------------------------------------------
- *  桌面：网格自动填充。格数由 layout::desk_grid() 按可用空间反算，
+ *  桌面：网格自动填充。格尺寸/格数/图标字号由 layout::desk_grid() 按分辨率计算，
  *  图标位置留空（由图标层画），这里只放透明占位 + 文字 + 点击区域，
  *  保证占位与图标层坐标严格同源（都走 layout.rs）。
  * ------------------------------------------------------------------ */
@@ -955,32 +951,40 @@ fn build_desktop(app: &App) -> Element<'_, Message> {
     // 列优先：每列最多 grid.rows 个图标（竖排），列与列横排。
     // 关键：每列用 Shrink 宽度 + 显式 height(Fixed)，这样列内不会溢出，
     // 也不会把后面的列挤出可视区（之前用 while 嵌套 column 导致过这个 bug）。
-    let mut cols = row![].spacing(DESK_SPACING).align_y(Alignment::Start);
+    let mut cols = row![].spacing(grid.h_gap).align_y(Alignment::Start);
     let mut ci = 0usize;
     while ci < items.len() && ci < cap {
         let end = (ci + grid.rows).min(items.len()).min(cap);
         let mut col = column![].spacing(grid.v_gap);
         for it in &items[ci..end] {
             let slot = Space::new(
-                Length::Fixed(DESK_ICON),
-                Length::Fixed(DESK_ICON),
+                Length::Fixed(grid.icon),
+                Length::Fixed(grid.icon),
             );
-            // 内容用满整格并顶部对齐：图标贴在格顶、文字在图标下方，
-            // 这样图标中心 = 格顶 + 图标边长/2，与图标层 cell_center() 严格同源。
+            // 图标 + 间距 + 名称整体在格内垂直居中（顶部留白 pad_top 由 layout 算），
+            // 图标中心与图标层 cell_center() 严格同源。
+            let label = container(
+                text(it.name.clone())
+                    .size(grid.font)
+                    .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
+            )
+            .width(Length::Fill)
+            .height(Length::Fixed(grid.label_h))
+            .align_x(Alignment::Center)
+            .align_y(Alignment::Center);
             let content = container(
-                column![
-                    container(slot)
-                        .width(Length::Fixed(DESK_ICON))
-                        .height(Length::Fixed(DESK_ICON)),
-                    text(it.name.clone())
-                        .size(12)
-                        .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
-                ]
-                .spacing(4.0)
-                .align_x(Alignment::Center),
+                column![slot, label]
+                    .spacing(grid.icon_gap)
+                    .align_x(Alignment::Center),
             )
             .width(Length::Fill)
             .height(Length::Fill)
+            .padding(iced::Padding {
+                top: grid.pad_top,
+                right: 0.0,
+                bottom: 0.0,
+                left: 0.0,
+            })
             .align_x(Alignment::Center)
             .align_y(Alignment::Start);
 
@@ -993,8 +997,8 @@ fn build_desktop(app: &App) -> Element<'_, Message> {
 
             let btn = button(content)
                 .on_press(msg)
-                .width(Length::Fixed(DESK_ITEM_W))
-                .height(Length::Fixed(DESK_ITEM_H))
+                .width(Length::Fixed(grid.cell_w))
+                .height(Length::Fixed(grid.cell_h))
                 .padding(0)
                 .style(desk_btn());
             col = col.push(btn);
@@ -1643,7 +1647,7 @@ fn build_shell_icons(app: &App) -> Vec<IconItem> {
     let grid = layout::desk_grid(vw, vh, app.bar_h(), items.len());
     for (i, it) in items.iter().enumerate() {
         if let Some((cx, cy)) = layout::cell_center(&grid, i) {
-            v.push(IconItem::new(it.icon, c.color, cx, cy, DESK_ICON));
+            v.push(IconItem::new(it.icon, c.color, cx, cy, grid.icon));
         }
     }
 
