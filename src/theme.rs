@@ -86,17 +86,17 @@ pub fn mix_white(c: Color, t: f32) -> Color {
 /* ============================ 尺寸 ============================ */
 /* 桌面图标：网格自动填充（列优先，先往下填满一列再换列）。
  * 格子尺寸、图标/文字大小和网格行列数都由 layout::desk_grid() 按分辨率算：
- * 高于基准屏高时按比例放大格子和内容；格子按固定间距从左上角排入，
- * 一列放不下时自动换列，不再把行距拉伸到整屏来制造大空隙。 */
-pub const DESK_ICON: f32 = 44.0;      // 桌面图标基准边长（900 逻辑高）
-pub const DESK_ITEM_W: f32 = 100.0;   // 桌面图标基准格宽
-pub const DESK_ITEM_H: f32 = 82.0;    // 桌面图标基准格高（含图标 + 文字 + 内边距）
-pub const DESK_FONT: f32 = 12.0;      // 桌面图标名称基准字号
-pub const DESK_LABEL_GAP: f32 = 4.0;  // 图标与名称间距
-pub const DESK_SPACING: f32 = 8.0;    // 图标格基准间距
-pub const DESK_PAD_X: f32 = 20.0;     // 桌面左边距
-pub const DESK_PAD_Y: f32 = 16.0;     // 桌面上 / 下边距
-pub const DESK_REF_H: f32 = 900.0;    // 图标缩放基准逻辑屏高
+ * 高于基准屏高时按比例放大格子和内容；网格从左上角按固定格距铺开，
+ * 一列放不下时自动换列。基准 900 逻辑高下图标 36、格距 90×76。 */
+pub const DESK_ICON: f32 = 36.0;      // 桌面图标基准边长（900 逻辑高）
+pub const DESK_ITEM_W: f32 = 90.0;    // 桌面图标基准格宽
+pub const DESK_ITEM_H: f32 = 70.0;    // 桌面图标基准格高（含图标 + 文字 + 内边距）
+pub const DESK_FONT: f32 = 11.0;      // 桌面图标名称基准字号
+pub const DESK_LABEL_GAP: f32 = 3.0;  // 图标与名称间距
+pub const DESK_SPACING: f32 = 6.0;    // 图标格基准间距
+pub const DESK_PAD_X: f32 = 16.0;     // 桌面左边距
+pub const DESK_PAD_Y: f32 = 12.0;     // 桌面上 / 下边距
+pub const DESK_REF_H: f32 = 900.0;    // 图标缩放基准逻辑屏高（也是单列/双列分界）
 
 /* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。
  * 高度不是固定值 —— 见下方 bar_h_for()：按**逻辑屏高**实时算。

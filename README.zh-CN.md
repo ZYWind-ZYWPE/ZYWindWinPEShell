@@ -175,7 +175,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 
 ## 源码结构
 
-共 12,642 行 Rust（含 `build.rs`），28 个单元测试。
+共 12,654 行 Rust（含 `build.rs`），28 个单元测试。
 
 ```
 ├─ Cargo.toml / Cargo.lock        # 依赖与发布档（静态 CRT 见 .cargo/config.toml）
@@ -198,7 +198,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
    ├─ theme.rs      (267)   # 配色、10 套强调色、布局常量、BarMetrics
    ├─ calendar.rs   (384)   # 公历 / 农历 / 节气 / 节日计算
    ├─ lunar_table.rs(228)   # 农历数据表
-   ├─ layout.rs     (218)   # 桌面图标网格布局（按分辨率自适应格尺寸与行列数）
+   ├─ layout.rs     (230)   # 桌面图标网格布局（按分辨率自适应格尺寸与行列数）
    └─ fonts.rs       (72)   # 内嵌字体注册
 ```
 

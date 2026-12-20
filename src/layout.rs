@@ -80,15 +80,27 @@ pub fn desk_grid(view_w: f32, view_h: f32, bar_h: f32, count: usize) -> DeskGrid
     let avail_h = (view_h - bar_h - pad_y * 2.0).max(1.0);
     let fit_cols = (((avail_w + h_gap) / (cell_w + h_gap)).floor().max(1.0) as usize).clamp(1, 64);
     let fit_rows = (((avail_h + v_gap) / (cell_h + v_gap)).floor().max(1.0) as usize).clamp(1, 64);
-    // 实际需要的网格列数：单列行数不够时换列（列优先填满一列再换下一列）
-    let cols_needed = if count > 0 {
-        (count + fit_rows - 1) / fit_rows
+
+    // 列数策略：高分辨率（≥ 基准屏高）一列竖排；低分辨率两列竖排，
+    // 两列仍放不下（极矮屏）时再继续加列。行数按图标数均分，各列尽量均衡。
+    let mut cols = if count <= 1 {
+        1
+    } else if view_h >= DESK_REF_H {
+        1
+    } else {
+        2
+    };
+    let mut rows = if count > 0 {
+        (count + cols - 1) / cols
     } else {
         1
     };
-    let cols = fit_cols.max(1).min(cols_needed.max(1));
-    // 网格行数取空间能放下的行数；图标只占用靠前的格子，不拉伸行距
-    let rows = fit_rows;
+    let max_cols = count.max(1).min(fit_cols);
+    while rows > fit_rows && cols < max_cols {
+        cols += 1;
+        rows = (count + cols - 1) / cols;
+    }
+    cols = cols.min(max_cols.max(1));
 
     // 列优先填充：第 col 列的第 row 行 -> 下标 col*rows + row
     let mut cells = [(0.0f32, 0.0f32); 64];
@@ -154,17 +166,16 @@ mod tests {
     #[test]
     fn high_res_is_single_column_and_scales_up() {
         let g900 = desk_grid(1440.0, 900.0, 48.0, 9);
-        assert_eq!(g900.rows, 9, "900 逻辑高应一列排 9 个");
-        assert_eq!((g900.icon, g900.font), (44.0, 12.0));
-        assert!(g900.cols >= 1);
+        assert_eq!((g900.cols, g900.rows), (1, 9), "900 逻辑高一列排 9 个");
+        assert_eq!((g900.icon, g900.font), (36.0, 11.0));
 
         let g1080 = desk_grid(1920.0, 1080.0, 48.0, 9);
-        assert_eq!(g1080.rows, 9, "1080 逻辑高仍是一列 9 行");
+        assert_eq!((g1080.cols, g1080.rows), (1, 9), "1080 逻辑高仍是一列 9 行");
         assert!(g1080.cell_w > g900.cell_w && g1080.cell_h > g900.cell_h);
         assert!(g1080.icon > g900.icon && g1080.font > g900.font);
 
         let g4k = desk_grid(3840.0, 2160.0, 72.0, 9);
-        assert_eq!(g4k.rows, 9, "4K 100% 仍是一列");
+        assert_eq!((g4k.cols, g4k.rows), (1, 9), "4K 100% 仍是一列");
         assert!(g4k.cell_w >= g1080.cell_w * 1.9, "格子随分辨率放大");
         assert!(g4k.cell_h >= g1080.cell_h * 1.9);
         assert!(g4k.icon >= g1080.icon * 1.9, "图标随格子放大");
@@ -173,20 +184,21 @@ mod tests {
 
     #[test]
     fn low_res_wraps_to_two_columns() {
-        for (w, h, want_rows) in [
-            (1366.0, 768.0, 7usize),
-            (1280.0, 720.0, 7),
-            (1024.0, 768.0, 7),
-            (800.0, 600.0, 5),
+        for (w, h, want_cols, want_rows) in [
+            (1366.0, 768.0, 2usize, 5usize),
+            (1280.0, 720.0, 2, 5),
+            (1024.0, 768.0, 2, 5),
+            (800.0, 600.0, 2, 5),
+            (640.0, 480.0, 2, 5),
+            (640.0, 360.0, 3, 3),
         ] {
             let g = desk_grid(w, h, 48.0, 9);
-            assert_eq!(g.rows, want_rows, "{w}x{h} 网格行数");
-            assert!(g.cols >= 2, "{w}x{h} 应能容纳两列");
+            assert_eq!((g.cols, g.rows), (want_cols, want_rows), "{w}x{h} 网格行列");
             assert!(grid_capacity(&g) >= 9);
-            // 第 9 个图标（索引 8）应换到第二列
+            // 第 want_rows+1 个图标（索引 want_rows）应换到第二列
             let (x0, _) = g.cells[0];
-            let (x8, _) = g.cells[want_rows];
-            assert!(x8 > x0 + g.cell_w, "{w}x{h} 应换列排布");
+            let (x1, _) = g.cells[want_rows];
+            assert!(x1 > x0 + g.cell_w, "{w}x{h} 应换列排布");
         }
     }
 

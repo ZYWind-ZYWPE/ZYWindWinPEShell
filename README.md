@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-12,642 lines of Rust incl. `build.rs`; 28 unit tests.
+12,654 lines of Rust incl. `build.rs`; 28 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -198,7 +198,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
    ├─ theme.rs      (267)   # palette, 10 accents, layout constants, BarMetrics
    ├─ calendar.rs   (384)   # Gregorian / lunar / solar terms / festivals
    ├─ lunar_table.rs(228)   # lunar data table
-   ├─ layout.rs     (218)   # resolution-adaptive desktop icon grid layout
+   ├─ layout.rs     (230)   # resolution-adaptive desktop icon grid layout
    └─ fonts.rs       (72)   # embedded font registration
 ```
 
