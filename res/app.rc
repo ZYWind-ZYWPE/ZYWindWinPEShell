@@ -8,8 +8,8 @@
 IDI_ICON1 ICON "app.ico"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     1,1,0,0
-PRODUCTVERSION  1,1,0,0
+FILEVERSION     1,1,1,0
+PRODUCTVERSION  1,1,1,0
 FILEFLAGSMASK   VS_FFI_FILEFLAGSMASK
 FILEFLAGS       0x0L
 FILEOS          VOS_NT_WINDOWS32
@@ -22,12 +22,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName",      "FirTeam"
             VALUE "FileDescription",  "竹影清风PE启动核心"
-            VALUE "FileVersion",      "1.1.0.0"
+            VALUE "FileVersion",      "1.1.1.0"
             VALUE "InternalName",     "ZYWBoot"
             VALUE "LegalCopyright",   "竹影清风制作  FirTeam出品"
             VALUE "OriginalFilename", "ZYWBoot.exe"
             VALUE "ProductName",      "竹影清风PE启动核心"
-            VALUE "ProductVersion",   "1.1.0.0"
+            VALUE "ProductVersion",   "1.1.1.0"
         END
     END
     BLOCK "VarFileInfo"

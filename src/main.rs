@@ -398,6 +398,8 @@ fn fit_scale(vw: f32, vh: f32) -> f32 {
 fn update(app: &mut App, msg: Message) -> Task<Message> {
     let task = match msg {
         Message::Tick => {
+            // 启动核心是桌面外壳，必须始终待在 Z 序最底层，不能盖住应用窗口
+            sys::keep_at_bottom();
             let (c1, c2) = sys::clock_parts();
             app.clock = c1;
             app.clock_day = c2;
@@ -1126,6 +1128,9 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
     {
         app.bar_menu = None;
     }
+    // 任何一次界面交互都可能把窗口重新激活/抬到前景；立刻压回最底层，
+    // 保证应用窗口（包括刚启动的新窗口）不会被启动核心盖住。
+    sys::keep_at_bottom();
     task
 }
 
@@ -1287,16 +1292,19 @@ fn main() -> iced::Result {
     let debug_mode = debug_size.is_some();
 
     iced::application(title, update, ui::view)
-        // 内嵌 CJK 字体字节（关键：不加载系统字体，PE 里必然没有中文字形 → 方块）
-        .font(fonts::ZYWUI_TTF)
+        // 内嵌 Noto Sans SC 字体字节（关键：不加载系统字体，PE 里必然没有中文字形 → 方块）
+        .font(fonts::NOTO_REGULAR)
         // 内嵌真 Bold 面：cosmic-text 不做合成加粗，缺 Bold 面时标题全变方块
-        .font(fonts::ZYWUI_BOLD_TTF)
+        .font(fonts::NOTO_BOLD)
         .default_font(fonts::regular())
         .theme(theme)
         .subscription(subscription)
         .window(iced::window::Settings {
             size: iced::Size::new(init_w, init_h),
             position: iced::window::Position::Specific(iced::Point { x: init_x, y: init_y }),
+            // 启动核心的置底由 sys::keep_at_bottom() 持续维持：
+            // 压在所有应用窗口之下、系统桌面之上（不能用 winit 的 AlwaysOnBottom，
+            // 那会落到 Progman/WorkerW 下面，在普通 Windows 下整窗不可见）。
             // 常规无边框；调试窗口带标题栏，方便看到当前尺寸并拖动边缘缩放
             decorations: debug_mode,
             // 自绘桌面不允许改变大小；调试模式允许拖动缩放观察实时布局

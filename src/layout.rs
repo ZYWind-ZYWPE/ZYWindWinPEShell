@@ -13,9 +13,10 @@
  *     不随窗口分辨率缩放 —— Windows 桌面图标大小/网格在不同分辨率下
  *     同样只跟系统 DPI 走（iced 已把逻辑像素折算成物理像素）。
  *     矢量图标按反馈收紧到 44（Windows 48 画布自带内边距，项目描边图标会画满）。
- *  2. 网格从左上角按 Windows 实测偏移铺开（首列贴边、首行顶距 3.33），
- *     每列优先向下填满，真的放不下才向右开新列；若只差一点就放满一列，
- *     纵向节距可在 [DESK_MIN_ROW_STEP, DESK_ITEM_H] 内略压缩以多放一行。
+ *  2. 网格从左上角按 Windows 实测偏移铺开，并额外在四边保留 DESK_PAD_X/Y 安全边距
+ *     （选中灰框画满整个格子，不能贴屏幕边缘被裁切）；每列优先向下填满，
+ *     真的放不下才向右开新列；若只差一点就放满一列，纵向节距可在
+ *     [DESK_MIN_ROW_STEP, DESK_ITEM_H] 内略压缩以多放一行。
  *  3. 图标按**列优先**从上往下填格：先把第一列填到最满，再填下一列（接近 Windows
  *     桌面自动排列，避免下方还有空间就提前排到第二列）。
  ******************************************************************************/
@@ -183,7 +184,8 @@ mod tests {
             assert_eq!((g.icon, g.font), (40.0, 11.5), "{w}x{h} 图标/字号");
             assert_eq!((g.cell_w, g.cell_h), (76.0, 296.0 / 3.0), "{w}x{h} 网格节距");
             assert_eq!((g.h_gap, g.v_gap), (0.0, 0.0));
-            assert_eq!((g.pad_x, g.pad_y), (0.0, 10.0 / 3.0));
+            assert_eq!((g.pad_x, g.pad_y), (DESK_PAD_X, DESK_PAD_Y));
+            assert_eq!((g.pad_x, g.pad_y), (8.0, 8.0));
             assert_eq!(g.label_h, 36.0);
         }
     }
@@ -204,10 +206,10 @@ mod tests {
             assert!(grid_capacity(&g) >= 9);
             // 列优先：若发生换列，第 want_rows 个图标（第二列首项）换到 x=76 且回到顶部
             let (x0, y0) = g.cells[0];
-            assert_eq!(x0, 0.0);
+            assert_eq!((x0, y0), (DESK_PAD_X, DESK_PAD_Y));
             if want_cols > 1 {
                 let (x1, y1) = g.cells[want_rows];
-                assert_eq!(x1, g.cell_w, "{w}x{h} 第二列 x");
+                assert_eq!(x1, DESK_PAD_X + g.cell_w, "{w}x{h} 第二列 x");
                 assert!((y1 - y0).abs() < 0.001, "{w}x{h} 第二列首项回到顶部");
             }
         }

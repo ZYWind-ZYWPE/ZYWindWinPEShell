@@ -118,7 +118,7 @@ fn anchor_right(app: &App, icon_cx: f32, popup_w: f32) -> f32 {
 /* ============================ 加载界面 ============================ */
 /* 启动界面见 boot.rs（深灰单步提示 + 滚动命令 + 底部版权）。 */
 
-/// 界面字体：全部指向**内嵌**的 ZYWUI 子集字体。
+/// 界面字体：全部指向**内嵌**的 Noto Sans SC 字体。
 ///
 /// ⚠️ 不要再写 `Family::Name("Microsoft YaHei")` 之类指向**系统**字体的东西 ——
 /// iced 0.13 的 cosmic-text 字体库启动时只有 Iced-Icons.ttf，**从不加载系统字体**
@@ -637,7 +637,6 @@ fn build_desktop(app: &App) -> Element<'_, Message> {
             let mut lines = column![text(line1)
                 .size(grid.font)
                 .line_height(LineHeight::Absolute(iced::Pixels(DESK_LINE_H)))
-                .align_x(Alignment::Center)
                 .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() })]
             .spacing(0.0)
             .align_x(Alignment::Center);
@@ -646,7 +645,6 @@ fn build_desktop(app: &App) -> Element<'_, Message> {
                     text(line2)
                         .size(grid.font)
                         .line_height(LineHeight::Absolute(iced::Pixels(DESK_LINE_H)))
-                        .align_x(Alignment::Center)
                         .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
                 );
             }

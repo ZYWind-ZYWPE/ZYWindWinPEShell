@@ -102,8 +102,10 @@ pub const DESK_LABEL_H: f32 = 36.0;       // 名称占位（最多两行，超�
 pub const DESK_LABEL_CHARS: usize = 6;    // 每行最多字符数（10px 字号在 76 格宽内留两边余量）
 pub const DESK_LABEL_GAP: f32 = 6.0;      // 图标下沿到名称顶部的间隙（补足缩短的图标，名称仍从 51.33 开始）
 pub const DESK_ICON_TOP: f32 = 16.0 / 3.0;// 格顶到图标顶（让 40 图标中心仍在 25.33 logical）
-pub const DESK_PAD_X: f32 = 0.0;          // 桌面左边距（Windows 首列贴边 x=0）
-pub const DESK_PAD_Y: f32 = 10.0 / 3.0;   // 桌面顶距（Windows 首项 y=5 physical）
+/* 桌面四周安全边距：选中/悬停灰框画满整个格子，若首列/首行贴边（pad=0）圆角会被屏幕边缘裁掉。
+ * 8 logical（@150% = 12 physical）保证灰框完整落在屏内，并且与屏幕边缘还留出可见间隙。 */
+pub const DESK_PAD_X: f32 = 8.0;          // 桌面左右安全边距
+pub const DESK_PAD_Y: f32 = 8.0;          // 桌面上下安全边距（底部另由任务栏让出空间）
 pub const DESK_MIN_ROW_STEP: f32 = 94.0;  // 纵向紧凑下限（内容高 87.33 + 呼吸间隙），差一点放不下时允许略压缩，避免过早换列
 
 /* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。

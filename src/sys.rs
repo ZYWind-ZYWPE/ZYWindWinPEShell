@@ -44,8 +44,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
     IsWindow, IsWindowVisible, SetForegroundWindow, ShowWindow, GetSystemMetrics, PostMessageW,
     WM_CLOSE, SetProcessDPIAware, SM_CXSCREEN, SM_CYSCREEN, SW_SHOWNORMAL, SW_RESTORE, SW_MINIMIZE,
-    GetWindowLongPtrW, GetWindow, GetWindowRect, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
+    GetWindowLongPtrW, GetWindow, GetWindowRect, GetClassNameW, GWL_EXSTYLE, GW_OWNER, WS_EX_TOOLWINDOW,
     GetForegroundWindow, SendMessageTimeoutW, SMTO_ABORTIFHUNG, GetCursorPos,
+    SetWindowPos, HWND_TOP, SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE, WS_EX_TOPMOST,
 };
 
 /* Win32 盘符类型常量（windows-sys 0.61 把它放在 Win32::System::WindowsProgramming，
@@ -1246,7 +1247,7 @@ const CLSID_TF_INPUT_PROCESSOR_PROFILES: GUID = GUID {
     data1: 0x33c53a50,
     data2: 0xf456,
     data3: 0x4884,
-    data4: [0xb0, 0x49, 0x85, 0xfd, 0x64, 0x3e, 0xce, 0xdf],
+    data4: [0xb0, 0x49, 0x85, 0xfd, 0x64, 0x3e, 0xcf, 0xed],
 };
 const IID_ITF_INPUT_PROCESSOR_PROFILE_MGR: GUID = GUID {
     data1: 0x71c6e74c,
@@ -2148,6 +2149,132 @@ pub fn list_windows() -> Vec<WindowItem> {
     ctx.out
 }
 
+/* ============================ 启动核心窗口置底 ============================
+ * ZYWBoot 是「桌面外壳」：整窗铺满屏幕，桌面、图标、任务栏都在同一个窗口里。
+ * 如果它按普通窗口参与 Z 序，点击任务栏/桌面就会把整窗抬到最前，把刚打开的
+ * 应用窗口全部盖住（用户反馈「打开一个新窗口，刚显示的窗口就被掩盖消失」）。
+ *
+ * 做法：把启动核心插到「最靠下的应用窗口」下面、系统桌面（Progman/WorkerW）上面：
+ *   - 有应用窗口时：SetWindowPos(my, 最底层的应用窗口) → 我排在它后面（下面），
+ *     所有应用窗口都压在我上面，多窗口可同时显示；
+ *   - 没有应用窗口时：HWND_TOP，保证在普通 Windows 测试时也不会被桌面壁纸盖住；
+ *   - 不能用 HWND_BOTTOM：那会排到 Progman/WorkerW 下面，正常 Windows 下窗口直接消失。
+ * 排除桌面/任务栏/开始菜单等系统窗口以及工具窗口、置顶窗口。 */
+struct BottomCtx {
+    pid: u32,
+    me: isize,
+    my_area: i64,
+    insert_after: isize,
+}
+
+fn win_class_is(hwnd: HWND, name: &str) -> bool {
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) };
+    if n <= 0 {
+        return false;
+    }
+    let s = String::from_utf16_lossy(&buf[..n as usize]);
+    s == name
+}
+
+fn is_shell_class(hwnd: HWND) -> bool {
+    // 桌面壁纸/图标、任务栏、开始菜单/搜索、输入法候选等都不是「应用窗口」
+    const SHELL: &[&str] = &[
+        "Progman",
+        "WorkerW",
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "Windows.UI.Core.CoreWindow",
+        "ApplicationManager_DesktopShellWindow",
+        "Shell_InputSwitchTopLevelWindow",
+        "IME",
+        "MSCTFIME UI",
+        "SysShadow",
+        "ForegroundStaging",
+        "MultitaskingViewFrame",
+        "TaskListThumbnailWnd",
+    ];
+    SHELL.iter().any(|c| win_class_is(hwnd, c))
+}
+
+extern "system" fn bottom_enum_proc(hwnd: HWND, lparam: LPARAM) -> i32 {
+    unsafe {
+        let ctx = &mut *(lparam as *mut BottomCtx);
+        if IsWindowVisible(hwnd) == 0 {
+            return 1;
+        }
+        let exstyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+        if exstyle & WS_EX_TOOLWINDOW != 0 {
+            return 1;
+        }
+        let mut pid: u32 = 0;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        let mut rc = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        if GetWindowRect(hwnd, &mut rc) == 0 {
+            return 1;
+        }
+        let w = (rc.right - rc.left).max(0) as i64;
+        let h = (rc.bottom - rc.top).max(0) as i64;
+        let area = w * h;
+        if pid == ctx.pid {
+            // 自己：取面积最大的可见顶层窗口作为启动核心主窗口
+            if area > ctx.my_area {
+                ctx.my_area = area;
+                ctx.me = hwnd as isize;
+            }
+            return 1;
+        }
+        // 其它进程：只把「普通应用窗口」作为候选；EnumWindows 按 Z 序从上到下，
+        // 最后覆盖到的就是当前最靠下的应用窗口。
+        if area <= 0 || exstyle & WS_EX_TOPMOST != 0 || is_shell_class(hwnd) {
+            return 1;
+        }
+        ctx.insert_after = hwnd as isize;
+    }
+    1
+}
+
+/// 把 ZYWBoot 主窗口压在「所有应用窗口之下、系统桌面之上」。
+/// 不抢焦点、不移动、不改尺寸。
+pub fn keep_at_bottom() {
+    unsafe {
+        let mut ctx = BottomCtx {
+            pid: GetCurrentProcessId(),
+            me: 0,
+            my_area: -1,
+            insert_after: 0,
+        };
+        EnumWindows(Some(bottom_enum_proc), &mut ctx as *mut BottomCtx as LPARAM);
+        if ctx.me == 0 {
+            return;
+        }
+        let my = ctx.me as HWND;
+        if ctx.insert_after != 0 {
+            // 插到最底层应用窗口的后面（下面），但仍在系统桌面之上
+            SetWindowPos(
+                my,
+                ctx.insert_after as HWND,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        } else {
+            // 没有任何应用窗口：保持在普通窗口最上层（在系统桌面之上，测试时可见）
+            SetWindowPos(
+                my,
+                HWND_TOP,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+    }
+}
+
 /// 点击任务栏上的程序：已在前台则最小化，否则恢复并置前（与 Windows 任务栏一致）
 pub fn toggle_window(hwnd: isize) {
     use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
@@ -2454,6 +2581,25 @@ pub fn volume_or(default: u8) -> u8 {
 /// 设置音量到指定百分比（供滑块用）
 pub fn apply_volume(pct: u8) -> bool {
     set_volume(pct)
+}
+
+#[cfg(test)]
+mod ime_tests {
+    use super::*;
+
+    #[test]
+    fn tsf_guids_match_windows_ctf() {
+        // 曾经把 CLSID 末尾写成 3E-CE-DF，导致 CoCreateInstance 返回
+        // REGDB_E_CLASSNOTREG，所有 TSF 输入法切换都报「未生效」。
+        assert_eq!(
+            guid_str(&CLSID_TF_INPUT_PROCESSOR_PROFILES),
+            "{33C53A50-F456-4884-B049-85FD643ECFED}"
+        );
+        assert_eq!(
+            guid_str(&IID_ITF_INPUT_PROCESSOR_PROFILE_MGR),
+            "{71C6E74C-0F28-11D8-A82A-00065B84435C}"
+        );
+    }
 }
 
 

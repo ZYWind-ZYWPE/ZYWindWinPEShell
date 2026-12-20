@@ -185,7 +185,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 ├─ 发布版配置文件/                  # 发布版 Boot.ini + Desktop.ini
 ├─ Main-Preview.png / StartMenu-Preview.png  # README 使用的真实界面截图
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
-│  └─ font/                       # zhw.ttf + zhw_bold.ttf（不入库，见 res/font/README.md）
+│  └─ font/                       # NotoSansSC-Regular.ttf + NotoSansSC-Bold.ttf（不入库，见 res/font/README.md）
 └─ src/
    ├─ main.rs      (1352)   # 入口、App 状态、Message/update、订阅、窗口设置、调试窗口尺寸
    ├─ boot.rs       (704)   # 启动加载界面（步骤图标/勾叉/执行中圆环、命令变色与上下滚动）
@@ -209,11 +209,11 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 
 需要 Rust stable（MSVC 工具链）与 Windows SDK（`rc.exe` 编译资源；缺失时自动跳过并给出警告）。
 
-**编译前**把两套字体放到下列位置（授权原因不入库）：
+**编译前**把两套 Noto Sans SC 字体放到下列位置（字体文件不入库）：
 
 ```
-res/font/zhw.ttf        Regular，family 名 "ZYWUI"，约 15.0 MB
-res/font/zhw_bold.ttf   Bold，family 名 "ZYWUI"，weight=700，约 12.3 MB
+res/font/NotoSansSC-Regular.ttf  Regular，family 名 "Noto Sans SC"，约 8.5 MB
+res/font/NotoSansSC-Bold.ttf     Bold，family 名 "Noto Sans SC"，weight=700，约 8.7 MB
 ```
 
 缺少任意一份 `build.rs` 会提前报错并说明放置方法；生成细节见 [`res/font/README.md`](res/font/README.md)。
@@ -271,7 +271,7 @@ set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
 
 ## FAQ
 
-**汉字显示成方块？** iced 0.13 不加载系统字体，本项目内嵌 `ZYWUI` 正体与真 Bold 面。自行替换字体时必须同名并提供真正的 Bold 面。
+**汉字显示成方块？** iced 0.13 不加载系统字体，本项目内嵌 Noto Sans SC 正体与真 Bold 面（`res/font/NotoSansSC-Regular.ttf` / `NotoSansSC-Bold.ttf`）。自行替换字体时必须同名并提供真正的 Bold 面。
 
 **WiFi 扫不出列表，提示位置服务已关闭？** Windows 10 1903 起扫描周边 WiFi 需要位置权限；面板会说明原因、提供「打开位置设置」入口，并退回已保存的网络供先连旧网络。
 
@@ -285,6 +285,6 @@ set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
 
 ## 声明 & 许可证
 
-本项目是竹影清风 PE 的配套外壳，仅用于系统维护与 PE 环境。仓库不包含 PENetwork、Dism++、DiskGenius、EasyRC、驱动总裁、HPM 等第三方工具本体，请自行准备并在配置中指向实际路径。`res/font/` 下的字体为 Microsoft YaHei 子集化产物，不随仓库分发，版权归原作者所有。
+本项目是竹影清风 PE 的配套外壳，仅用于系统维护与 PE 环境。仓库不包含 PENetwork、Dism++、DiskGenius、EasyRC、驱动总裁、HPM 等第三方工具本体，请自行准备并在配置中指向实际路径。`res/font/` 下的字体为 Noto Sans SC（SIL Open Font License 1.1），字体文件不随仓库分发。
 
 本项目采用 **Apache License 2.0** —— Copyright 2026 竹影清风。许可证以仓库根目录 [`LICENSE`](LICENSE) 文件为准；如有不一致，以仓库中的 `LICENSE` 为准。

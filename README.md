@@ -185,7 +185,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 ├─ 发布版配置文件/                  # Boot.ini + Desktop.ini used by release builds
 ├─ Main-Preview.png / StartMenu-Preview.png  # real UI screenshots used in this README
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
-│  └─ font/                       # zhw.ttf + zhw_bold.ttf (NOT in repo, see res/font/README.md)
+│  └─ font/                       # NotoSansSC-Regular.ttf + NotoSansSC-Bold.ttf (NOT in repo, see res/font/README.md)
 └─ src/
    ├─ main.rs      (1352)   # entry, App state, Message/update, subscriptions, window setup, debug window size
    ├─ boot.rs       (704)   # boot loading screen (step icons/ticks, command colors & vertical scroll, spinner)
@@ -209,11 +209,11 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 Requirements: Rust stable (MSVC toolchain) and Windows SDK (`rc.exe` compiles resources; skipped with a warning if missing).
 
-**Before building**, place the two fonts (not distributed in this repo for licensing reasons):
+**Before building**, place the two Noto Sans SC fonts (not distributed in this repo):
 
 ```
-res/font/zhw.ttf        Regular, family "ZYWUI", ~15.0 MB
-res/font/zhw_bold.ttf   Bold, family "ZYWUI", weight 700, ~12.3 MB
+res/font/NotoSansSC-Regular.ttf  Regular, family "Noto Sans SC", ~8.5 MB
+res/font/NotoSansSC-Bold.ttf     Bold, family "Noto Sans SC", weight 700, ~8.7 MB
 ```
 
 `build.rs` aborts early with clear instructions if either is missing; generation details are in [`res/font/README.md`](res/font/README.md).
@@ -271,7 +271,7 @@ Without these options the shell still starts as a borderless fullscreen desktop.
 
 ## FAQ
 
-**Chinese characters show as boxes?** iced 0.13 does not load system fonts; this project embeds `ZYWUI` Regular and a real Bold face. Custom fonts must keep the same family name and provide a true Bold face.
+**Chinese characters show as boxes?** iced 0.13 does not load system fonts; this project embeds Noto Sans SC Regular and a real Bold face (`res/font/NotoSansSC-Regular.ttf` / `NotoSansSC-Bold.ttf`). Custom fonts must keep the same family name and provide a true Bold face.
 
 **Wi-Fi scan says location services are off?** Since Windows 10 1903 scanning nearby Wi-Fi requires location permission. The panel explains the reason, offers an "open location settings" entry, and falls back to saved networks.
 
@@ -285,6 +285,6 @@ Without these options the shell still starts as a borderless fullscreen desktop.
 
 ## Notice & License
 
-This project is the companion shell for ZYWindWinPE, intended for system maintenance and PE environments. Third-party tools (PENetwork, Dism++, DiskGenius, EasyRC, DrvIndex, HPM, etc.) are not included; prepare them yourself and point the configs to them. The fonts under `res/font/` are subsetted Microsoft YaHei and are not distributed with this repository; copyright belongs to their original owner.
+This project is the companion shell for ZYWindWinPE, intended for system maintenance and PE environments. Third-party tools (PENetwork, Dism++, DiskGenius, EasyRC, DrvIndex, HPM, etc.) are not included; prepare them yourself and point the configs to them. The fonts under `res/font/` are Noto Sans SC (SIL Open Font License 1.1) and are not distributed with this repository.
 
 This project is licensed under the **Apache License 2.0** — Copyright 2026 竹影清风. See [`LICENSE`](LICENSE) in the repository; if there is any discrepancy, the repository `LICENSE` file prevails.

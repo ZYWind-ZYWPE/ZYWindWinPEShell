@@ -4,7 +4,8 @@
 **/*.exp
 **/*.lib
 
-# 内嵌字体（微软雅黑子集，授权原因不入库；构建前自行放入，见 res/font/README.md）
+# 内嵌字体（Noto Sans SC 字体文件不入库；构建前自行放入，见 res/font/README.md）
+/res/font/*.otf
 /res/font/*.ttf
 
 # 运行期日志与临时配置（PE 根 / exe 同目录生成）

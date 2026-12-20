@@ -31,12 +31,12 @@ fn find_rc() -> Option<(PathBuf, PathBuf, PathBuf)> {
 }
 
 /// 内嵌字体缺失时提前给出人话错误（否则只会在 fonts.rs 报 include_bytes 找不到文件）。
-/// 仓库不收录字体文件（微软雅黑子集，授权原因），构建前必须自行放入。
+/// 字体为 Noto Sans SC（SIL Open Font License 1.1），仓库不收录字体文件，构建前必须自行放入。
 fn check_fonts() {
-    println!("cargo:rerun-if-changed=res/font/zhw.ttf");
-    println!("cargo:rerun-if-changed=res/font/zhw_bold.ttf");
+    println!("cargo:rerun-if-changed=res/font/NotoSansSC-Regular.ttf");
+    println!("cargo:rerun-if-changed=res/font/NotoSansSC-Bold.ttf");
 
-    let need = ["res/font/zhw.ttf", "res/font/zhw_bold.ttf"];
+    let need = ["res/font/NotoSansSC-Regular.ttf", "res/font/NotoSansSC-Bold.ttf"];
     let missing: Vec<&str> = need
         .iter()
         .copied()
@@ -52,11 +52,12 @@ fn check_fonts() {
          ============================================================\n\
          缺少内嵌字体文件：{}\n\
          ------------------------------------------------------------\n\
-         本仓库不收录字体（Microsoft YaHei 子集，授权原因）。\n\
-         构建前请把两套字体放到下面路径（缺一不可）：\n\
-           res/font/zhw.ttf        Regular，family 名必须是 ZYWUI\n\
-           res/font/zhw_bold.ttf   Bold，family 名必须同为 ZYWUI，weight=700\n\
-         要求与生成方法见 res/font/README.md。\n\
+         本仓库不收录字体文件，构建前请把两套 Noto Sans SC 字体放到下面路径（缺一不可）：\n\
+           res/font/NotoSansSC-Regular.ttf  Regular，family 名必须是 Noto Sans SC\n\
+           res/font/NotoSansSC-Bold.ttf     Bold，family 名必须同为 Noto Sans SC，weight=700\n\
+         字体可从 https://fonts.google.com/noto/specimen/Noto+Sans+SC 获取，\n\
+         或从系统 C:\\Windows\\Fonts 的 Noto Sans SC 静态字重复制。\n\
+         详见 res/font/README.md。\n\
          ============================================================\n",
         missing.join("、")
     );
