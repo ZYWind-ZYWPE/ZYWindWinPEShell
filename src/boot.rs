@@ -405,10 +405,10 @@ impl canvas::Program<Message> for BootDecor {
 
         for row in &self.rows {
             let cy = row.cy;
-            // 图标紧贴标题左侧；对勾/红叉紧贴图标左侧
+            // 对勾/红叉固定在这一行的最左侧；流程图标紧贴居中标题左侧
+            let cx = self.block_x + 10.0 * s;
             let icon_r = 8.5 * s;
             let icon_cx = row.title_left - 9.0 * s - icon_r;
-            let cx = icon_cx - icon_r - 5.0 * s - 8.0 * s;
 
             match row.state {
                 StepState::Done => {
