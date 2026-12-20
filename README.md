@@ -42,7 +42,7 @@ ZYWindWinPEShell is a **single-file, fully self-drawn, config-externalized** alt
 - **Boot loading screen** — Lists every `Boot.ini` step and its real command lines in order, executes and ticks them one by one (pending / running / done / failed), with progress bar and failure summary; the viewport scrolls to keep the current step heading and running command visible on any resolution.
 - **Self-drawn desktop** — Borderless fullscreen window with DPI awareness; 9 fixed vector-icon shortcuts on a Windows-metric desktop grid (76×98.67 px logical cell pitch, 40 px vector icons, 11.5 px labels with balanced two-line centered wrapping). The grid flows top-to-bottom column-first like Explorer: each column holds as many icons as fit above the taskbar, then wraps to the next column. Each icon's target exe is mapped by `Desktop.ini` index.
 - **Hardware panel (top-right)** — CPU model & cores, motherboard model / vendor / firmware / boot mode, RAM total & per-slot SMBIOS info, disk model / capacity / partition style / bus type; all via Win32 registry, SMBIOS and `DeviceIoControl` (no WMI). Includes 10-accent theme palette, credits, and a Breeze10 `Go →` entry.
-- **Taskbar** — Start button, running-window buttons with real extracted exe icons (click switch/minimize/restore, right-click close via `WM_CLOSE`); height adapts to logical screen height (1080 → 60px, 2160 → 96px, max 96px) and all metrics scale from it.
+- **Taskbar** — Start button, running-window buttons with real extracted exe icons (click switch/minimize/restore, right-click close via `WM_CLOSE`); height adapts to logical screen height (1080 → 44px, 2160 → 68px, max 68px; shrinks down to 30px on low-resolution screens) and all metrics scale from it.
 - **Taskbar context menu** — Task Manager and Administrator Command Prompt.
 - **Two-level Start menu** — White card with 8px radius and 1px border lines: brand header (PE logo + gradient wordmark), left icon rail (theme / refresh / shutdown / reboot), category column, tool column. Hovering a rail button expands its pill to show the full name (topmost, opaque); hovering a category eases open its tool list without replaying the animation when switching categories; open/close/width/logo animations included.
 - **System tray & popups** — Volume slider + mute (Core Audio `IAudioEndpointVolume` only), network panel with built-in Wi-Fi center (`wlanapi.dll` scan → select → password → connect; four result states; saved networks; location-permission guidance), IME list (TSF first, `ActivateKeyboardLayout` fallback), two-line clock with lunar calendar popup, battery detail popup.
@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-12,722 lines of Rust incl. `build.rs`; 29 unit tests.
+12,830 lines of Rust incl. `build.rs`; 31 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -187,15 +187,15 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf (NOT in repo, see res/font/README.md)
 └─ src/
-   ├─ main.rs      (1287)   # entry, App state, Message/update, subscriptions, window setup, debug window size
-   ├─ ui.rs        (3272)   # loading screen, desktop, taskbar, Start menu, popups
+   ├─ main.rs      (1291)   # entry, App state, Message/update, subscriptions, window setup, debug window size
+   ├─ ui.rs        (3273)   # loading screen, desktop, taskbar, Start menu, popups
    ├─ icons.rs      (797)   # vector icon library (24×24 stroke style, canvas paths)
    ├─ sys.rs       (2459)   # paths, processes, volume, network, IME, window enum, COM, logs, power
    ├─ tools.rs     (1394)   # Boot.ini / Desktop.ini parsing, actions, external interfaces, 7z
    ├─ tool_list.rs  (376)   # ZYWToolBox export: invocation & JSON parsing
    ├─ wifi.rs      (1274)   # wlanapi scan / connect / internet probe
    ├─ hw.rs         (542)   # CPU / board / RAM / disk via registry, SMBIOS, DeviceIoControl
-   ├─ theme.rs      (272)   # palette, 10 accents, layout constants, BarMetrics
+   ├─ theme.rs      (375)   # palette, 10 accents, layout constants, BarMetrics, MenuMetrics
    ├─ calendar.rs   (383)   # Gregorian / lunar / solar terms / festivals
    ├─ lunar_table.rs(227)   # lunar data table
    ├─ layout.rs     (255)   # Windows-metric desktop grid layout & label line split
@@ -244,7 +244,7 @@ set ZYW_DEBUG_SIZE=1024x768 && ZYWBoot.exe
 
 Without these options the shell still starts as a borderless fullscreen desktop.
 
-**29 unit tests**: `layout.rs` (4) — fixed grid metrics across resolutions, column-first flow, balanced two-line label split, cell bounds & icon centering; `main.rs` (1) — `--size` argument parsing; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
+**31 unit tests**: `layout.rs` (4) — fixed grid metrics across resolutions, column-first flow, balanced two-line label split, cell bounds & icon centering; `theme.rs` (2) — taskbar height curve and Start-menu metrics scaling/compactness; `main.rs` (1) — `--size` argument parsing; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
 
 ---
 

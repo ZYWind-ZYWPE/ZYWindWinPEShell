@@ -510,6 +510,11 @@ pub fn desktop_view(app: &App) -> Element<'_, Message> {
 fn volume_popup(app: &App) -> Element<'_, Message> {
     let pct = app.volume_pct;
     let acc = accent(app).color;
+    let pw = app.px(VOL_POPUP_W);
+    let pad = app.px(12.0);
+    let font = app.px(12.0);
+    let rail_w = app.px(4.0);
+    let handle_r = app.px(7.0);
 
     // 静音时滑块显示 0，避免「已静音但条还是满的」这种矛盾观感。
     let shown = if app.muted { 0.0 } else { pct as f32 };
@@ -518,18 +523,18 @@ fn volume_popup(app: &App) -> Element<'_, Message> {
     })
     .step(1.0_f32)
     .width(Length::Fill)
-    .height(22.0)
+    .height(app.px(22.0))
     .style(move |_t, _s: slider::Status| slider::Style {
             rail: slider::Rail {
                 backgrounds: (acc.into(), C_TRACK.into()),
-                width: 4.0,
+                width: rail_w,
                 border: Border {
-                    radius: 2.0.into(),
+                    radius: (rail_w / 2.0).into(),
                     ..Default::default()
                 },
             },
             handle: slider::Handle {
-                shape: slider::HandleShape::Circle { radius: 7.0 },
+                shape: slider::HandleShape::Circle { radius: handle_r },
                 background: acc.into(),
                 border_width: 0.0,
                 border_color: Color::TRANSPARENT,
@@ -538,41 +543,41 @@ fn volume_popup(app: &App) -> Element<'_, Message> {
 
     let head = row![
         text(if app.muted { "已静音" } else { "音量" })
-            .size(12)
+            .size(font)
             .font(yahei(iced::font::Weight::Bold))
             .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
         horizontal_space(),
         text(format!("{}%", pct))
-            .size(12)
+            .size(font)
             .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
     ]
-    .width(Length::Fixed(VOL_POPUP_W - 24.0));
+    .width(Length::Fixed(pw - pad * 2.0));
 
     let mute = button(btn_center(
         text(if app.muted { "取消静音" } else { "静音" })
-            .size(12)
+            .size(font)
             .style(|_| TxStyle { color: Some(Color::WHITE), ..Default::default() }),
     ))
     .on_press(Message::ToggleMute)
-    .width(Length::Fixed(84.0))
-    .height(Length::Fixed(28.0))
+    .width(Length::Fixed(app.px(84.0)))
+    .height(Length::Fixed(app.px(28.0)))
     .padding(0)
     .style(popup_btn());
 
     let card = container(
         column![
             head,
-            container(Space::new(Length::Fill, Length::Fixed(6.0))),
+            container(Space::new(Length::Fill, Length::Fixed(app.px(6.0)))),
             bar,
-            container(Space::new(Length::Fill, Length::Fixed(8.0))),
+            container(Space::new(Length::Fill, Length::Fixed(app.px(8.0)))),
             mute
         ]
         .spacing(0.0)
         .width(Length::Fill)
         .align_x(Alignment::Center),
     )
-    .padding(12)
-    .width(Length::Fixed(VOL_POPUP_W))
+    .padding(pad)
+    .width(Length::Fixed(pw))
     .style(card_style());
 
     // 贴音量图标**正上方**（卡片中心对准音量图标中心）
@@ -585,8 +590,8 @@ fn volume_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_vol, VOL_POPUP_W),
-            bottom: app.bar_h() + 6.0,
+            right: anchor_right(vw, x_vol, pw),
+            bottom: app.bar_h() + app.px(6.0),
             left: 0.0,
         })
         .into()
@@ -598,22 +603,24 @@ fn volume_popup(app: &App) -> Element<'_, Message> {
 fn ime_popup(app: &App) -> Element<'_, Message> {
     let cur = crate::sys::ime_current();
     let list = &app.ime_items;
+    let s = app.px(1.0);
 
-    // 卡片宽度按最长输入法名自适应（「搜狗拼音输入法」比「中文(简体)」长得多，
-    // 写死 168 会挤成两行或截断）；钳在 [IME_POPUP_W, 340] 之间。
+    // 卡片宽度按最长输入法名自适应，并随分辨率缩放。
     let longest = list.iter().map(|i| i.name.chars().count()).max().unwrap_or(0);
-    let w = ((longest as f32) * 12.0 + 56.0).max(IME_POPUP_W).min(340.0);
+    let w = ((longest as f32) * 12.0 * s + 56.0 * s)
+        .max(IME_POPUP_W * s)
+        .min(340.0 * s);
 
-    let mut col = column![].spacing(2.0).padding(8.0);
+    let mut col = column![].spacing(2.0 * s).padding(8.0 * s);
     col = col.push(
         container(
             text("输入法")
-                .size(13)
+                .size(13.0 * s)
                 .font(yahei(iced::font::Weight::Bold))
                 .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
         )
         .width(Length::Fill)
-        .height(Length::Fixed(28.0))
+        .height(Length::Fixed(28.0 * s))
         .align_y(Alignment::Center),
     );
 
@@ -621,11 +628,11 @@ fn ime_popup(app: &App) -> Element<'_, Message> {
         col = col.push(
             container(
                 text("系统未安装可切换的输入法")
-                    .size(12)
+                    .size(12.0 * s)
                     .style(|_| TxStyle { color: Some(C_FAINT), ..Default::default() }),
             )
             .width(Length::Fill)
-            .height(Length::Fixed(32.0))
+            .height(Length::Fixed(32.0 * s))
             .align_y(Alignment::Center),
         );
     } else {
@@ -633,22 +640,22 @@ fn ime_popup(app: &App) -> Element<'_, Message> {
             let sel = it.name == cur;
             let content = container(
                 text(it.name.clone())
-                    .size(12)
+                    .size(12.0 * s)
                     .style(move |_| TxStyle {
                         color: Some(if sel { C_ACCENT_TXT } else { C_TEXT }),
                         ..Default::default()
                     }),
             )
             .width(Length::Fill)
-            .height(Length::Fixed(30.0))
-            .padding([0.0, 8.0])
+            .height(Length::Fixed(30.0 * s))
+            .padding([0.0, 8.0 * s])
             .align_y(Alignment::Center);
 
             col = col.push(
                 button(content)
                     .on_press(Message::ImeSelect(i))
                     .width(Length::Fill)
-                    .height(Length::Fixed(30.0))
+                    .height(Length::Fixed(30.0 * s))
                     .padding(0)
                     .style(menu_btn_sel(sel)),
             );
@@ -670,7 +677,7 @@ fn ime_popup(app: &App) -> Element<'_, Message> {
         .padding(iced::Padding {
             top: 0.0,
             right: anchor_right(vw, x_lang, w),
-            bottom: app.bar_h() + 6.0,
+            bottom: app.bar_h() + 6.0 * s,
             left: 0.0,
         })
         .into()
@@ -684,13 +691,35 @@ fn ime_popup(app: &App) -> Element<'_, Message> {
 fn net_popup(app: &App) -> Element<'_, Message> {
     let c = accent(app);
     let ok = app.net_ok;
+    let s = app.px(1.0);
+    let pw = app.px(NET_POPUP_W);
+    let font = 12.0 * s;
 
-    let mut col = column![].spacing(5.0).padding(10.0).width(Length::Fill);
+    let mk_btn = |label: String, msg: Message, primary: bool, h: f32| -> Element<'_, Message> {
+        let txt = text(label).size(font).style(move |_| TxStyle {
+            color: Some(if primary { Color::WHITE } else { C_TEXT }),
+            ..Default::default()
+        });
+        button(btn_center(txt))
+            .on_press(msg)
+            .width(Length::Fill)
+            .height(Length::Fixed(h))
+            .padding(0)
+            .style(move |t, st| {
+                if primary { popup_btn()(t, st) } else { menu_btn_sel(false)(t, st) }
+            })
+            .into()
+    };
+
+    let mut col = column![]
+        .spacing(5.0 * s)
+        .padding(10.0 * s)
+        .width(Length::Fill);
 
     // 1) 状态头
     col = col.push(
         text(if ok { "网络：已连接" } else { "网络：未连接" })
-            .size(13)
+            .size(13.0 * s)
             .font(yahei(iced::font::Weight::Bold))
             .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
     );
@@ -699,103 +728,60 @@ fn net_popup(app: &App) -> Element<'_, Message> {
     if let Some(ssid) = &app.wifi_busy {
         col = col.push(
             text(format!("正在连接「{}」…（最长约 20 秒）", ssid))
-                .size(12)
+                .size(font)
                 .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
         );
     } else if let Some(ssid) = &app.wifi_sel {
         col = col.push(
             text(format!("连接到「{}」", ssid))
-                .size(12)
+                .size(font)
                 .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
         );
         col = col.push(
             text_input("请输入 WiFi 密码", &app.wifi_input)
                 .on_input(Message::WifiInput)
                 .on_submit(Message::WifiConnect)
-                .size(12)
-                .padding(6)
+                .size(font)
+                .padding(6.0 * s)
                 .width(Length::Fill),
         );
-        let conn = button(btn_center(
-            text("连 接")
-                .size(12)
-                .style(|_| TxStyle { color: Some(Color::WHITE), ..Default::default() }),
-        ))
-        .on_press(Message::WifiConnect)
-        .width(Length::Fill)
-        .height(Length::Fixed(28.0))
-        .padding(0)
-        .style(popup_btn());
-        let back = button(btn_center(
-            text("返 回")
-                .size(12)
-                .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
-        ))
-        .on_press(Message::WifiBack)
-        .width(Length::Fill)
-        .height(Length::Fixed(28.0))
-        .padding(0)
-        .style(menu_btn_sel(false));
-        col = col.push(row![conn, back].spacing(6.0));
+        let conn = mk_btn("连 接".into(), Message::WifiConnect, true, 28.0 * s);
+        let back = mk_btn("返 回".into(), Message::WifiBack, false, 28.0 * s);
+        col = col.push(row![conn, back].spacing(6.0 * s));
     } else {
         if app.wifi_scanning {
             col = col.push(
                 text("正在扫描 WiFi…")
-                    .size(12)
+                    .size(font)
                     .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
             );
         } else if let Some(err) = &app.wifi_err {
-            /* ★ 扫描失败必须**说清原因**。以前这里只显示「未扫描到 WiFi 网络」，
-             *   用户完全看不出为什么，还被误导成「提示没有什么 dll」——
-             *   真相是「位置服务被关闭，枚举 WiFi 列表被系统拒绝」。
-             *   宽度给满让长文案自动折行。 */
             col = col.push(
                 text(err.clone())
-                    .size(11)
+                    .size(11.0 * s)
                     .width(Length::Fill)
                     .style(|_| TxStyle { color: Some(C_BOOT_FAIL), ..Default::default() }),
             );
             if err.contains("位置") {
-                let open = button(btn_center(
-                    text("打开「位置」设置")
-                        .size(12)
-                        .style(|_| TxStyle { color: Some(Color::WHITE), ..Default::default() }),
-                ))
-                .on_press(Message::WifiOpenLocation)
-                .width(Length::Fill)
-                .height(Length::Fixed(28.0))
-                .padding(0)
-                .style(popup_btn());
+                let open = mk_btn("打开「位置」设置".into(), Message::WifiOpenLocation, true, 28.0 * s);
                 col = col.push(open);
             }
         } else if app.wifi_list.is_empty() {
             col = col.push(
                 text("未扫描到 WiFi 网络")
-                    .size(12)
+                    .size(font)
                     .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
             );
         }
 
-        /* 已保存的网络：扫描被位置权限拦下时的降级路径。
-         * `WlanGetProfileList` **不需要位置权限**（实测），所以这条路一定能用，
-         * 至少让用户能连回以前连过的网络。 */
         if !app.wifi_saved.is_empty() {
             col = col.push(
                 text("已保存的网络（可直接连接）")
-                    .size(11)
+                    .size(11.0 * s)
                     .style(|_| TxStyle { color: Some(C_FAINT), ..Default::default() }),
             );
             for ssid in app.wifi_saved.iter().take(6) {
-                let item = button(btn_center(
-                    text(ssid.clone())
-                        .size(12)
-                        .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
-                ))
-                .on_press(Message::WifiPickSaved(ssid.clone()))
-                .width(Length::Fill)
-                .height(Length::Fixed(26.0))
-                .padding(0)
-                .style(menu_btn_sel(false));
+                let item = mk_btn(ssid.clone(), Message::WifiPickSaved(ssid.clone()), false, 26.0 * s);
                 col = col.push(item);
             }
         }
@@ -807,36 +793,18 @@ fn net_popup(app: &App) -> Element<'_, Message> {
                 if net.secure { "加密" } else { "开放" },
                 net.signal
             );
-            let item = button(btn_center(
-                text(label)
-                    .size(12)
-                    .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
-            ))
-            .on_press(Message::WifiPick(net.ssid.clone()))
-            .width(Length::Fill)
-            .height(Length::Fixed(26.0))
-            .padding(0)
-            .style(menu_btn_sel(false));
+            let item = mk_btn(label, Message::WifiPick(net.ssid.clone()), false, 26.0 * s);
             col = col.push(item);
         }
         if app.wifi_list.len() > 8 {
             col = col.push(
                 text(format!("… 共 {} 个网络", app.wifi_list.len()))
-                    .size(11)
+                    .size(11.0 * s)
                     .style(|_| TxStyle { color: Some(C_FAINT), ..Default::default() }),
             );
         }
-        let scan = button(btn_center(
-            text(if app.wifi_scanning { "扫描中…" } else { "重新扫描 WiFi" })
-                .size(12)
-                .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
-        ))
-        .on_press(Message::WifiScan)
-        .width(Length::Fill)
-        .height(Length::Fixed(26.0))
-        .padding(0)
-        .style(menu_btn_sel(false));
-        col = col.push(scan);
+        let scan_label = if app.wifi_scanning { "扫描中…" } else { "重新扫描 WiFi" };
+        col = col.push(mk_btn(scan_label.into(), Message::WifiScan, false, 26.0 * s));
     }
 
     // 3) 连接结果（成功 = 主题色，失败 = 红）
@@ -844,37 +812,18 @@ fn net_popup(app: &App) -> Element<'_, Message> {
         let color = if *good { c.color } else { C_BOOT_FAIL };
         col = col.push(
             text(msg.clone())
-                .size(12)
+                .size(font)
                 .style(move |_| TxStyle { color: Some(color), ..Default::default() }),
         );
     }
 
     // 4) 底部：PENetwork / 重新初始化
-    let open_mgr = button(btn_center(
-        text("打开网络管理 (PENetwork)")
-            .size(12)
-            .style(|_| TxStyle { color: Some(Color::WHITE), ..Default::default() }),
-    ))
-    .on_press(Message::NetOpenManager)
-    .width(Length::Fill)
-    .height(Length::Fixed(28.0))
-    .padding(0)
-    .style(popup_btn());
-    let reinit = button(btn_center(
-        text("重新初始化网络")
-            .size(12)
-            .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
-    ))
-    .on_press(Message::NetReinit)
-    .width(Length::Fill)
-    .height(Length::Fixed(28.0))
-    .padding(0)
-    .style(menu_btn_sel(false));
+    let open_mgr = mk_btn("打开网络管理 (PENetwork)".into(), Message::NetOpenManager, true, 28.0 * s);
     col = col.push(open_mgr);
-    col = col.push(reinit);
+    col = col.push(mk_btn("重新初始化网络".into(), Message::NetReinit, false, 28.0 * s));
 
     let card = container(col)
-        .width(Length::Fixed(NET_POPUP_W))
+        .width(Length::Fixed(pw))
         .style(card_style());
 
     // 贴网络图标**正上方**
@@ -887,8 +836,8 @@ fn net_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_net, NET_POPUP_W),
-            bottom: app.bar_h() + 6.0,
+            right: anchor_right(vw, x_net, pw),
+            bottom: app.bar_h() + 6.0 * s,
             left: 0.0,
         })
         .into()
@@ -906,34 +855,36 @@ fn win_menu_popup(app: &App, i: usize) -> Element<'_, Message> {
         .map(|w| w.title.clone())
         .unwrap_or_else(|| "程序".to_string());
 
-    let mut col = column![].spacing(2.0).padding(8.0);
+    let s = app.px(1.0);
+    let w = app.px(WIN_MENU_W);
+    let mut col = column![].spacing(2.0 * s).padding(8.0 * s);
     col = col.push(
         container(
             text(title)
-                .size(13)
+                .size(13.0 * s)
                 .font(yahei(iced::font::Weight::Bold))
                 .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
         )
         .width(Length::Fill)
-        .height(Length::Fixed(28.0))
-        .padding([0.0, 4.0])
+        .height(Length::Fixed(28.0 * s))
+        .padding([0.0, 4.0 * s])
         .align_y(Alignment::Center),
     );
     col = col.push(
         button(btn_center(
             text("关闭程序")
-                .size(12)
+                .size(12.0 * s)
                 .style(|_| TxStyle { color: Some(Color::WHITE), ..Default::default() }),
         ))
         .on_press(Message::TrayWinClose(i))
         .width(Length::Fill)
-        .height(Length::Fixed(28.0))
+        .height(Length::Fixed(28.0 * s))
         .padding(0)
         .style(popup_btn()),
     );
 
     let card = container(col)
-        .width(Length::Fixed(WIN_MENU_W))
+        .width(Length::Fixed(w))
         .style(card_style());
 
     // 锚定：菜单中心对准第 i 个程序图标的中心 x（与 taskbar_wins 布局同源），
@@ -943,7 +894,8 @@ fn win_menu_popup(app: &App, i: usize) -> Element<'_, Message> {
     let icon_cx = m.pad_x() + m.start_w() + m.gap()
         + i as f32 * (m.task_btn_w() + m.task_btn_gap())
         + m.task_btn_w() / 2.0;
-    let left = (icon_cx - WIN_MENU_W / 2.0).clamp(6.0, (vw - WIN_MENU_W - 6.0).max(6.0));
+    let margin = app.px(6.0);
+    let left = (icon_cx - w / 2.0).clamp(margin, (vw - w - margin).max(margin));
     container(card)
         .width(Length::Fill)
         .height(Length::Fill)
@@ -952,7 +904,7 @@ fn win_menu_popup(app: &App, i: usize) -> Element<'_, Message> {
         .padding(iced::Padding {
             top: 0.0,
             right: 0.0,
-            bottom: app.bar_h() + 6.0,
+            bottom: app.bar_h() + app.px(6.0),
             left,
         })
         .into()
@@ -1137,24 +1089,28 @@ fn build_taskbar(app: &App) -> Element<'_, Message> {
 /// 任务栏右键菜单：贴着鼠标弹出，底边压在任务栏上方。
 fn bar_menu_popup(app: &App) -> Element<'_, Message> {
     let (vw, vh) = app.view_size();
-    let item_h = 30.0;
+    let s = app.px(1.0);
+    let w = app.px(BAR_MENU_W);
+    let item_h = 30.0 * s;
+    let gap = 2.0 * s;
+    let pad = 8.0 * s;
     // PE 里没有 PowerShell，只保留任务管理器与命令提示符。
     let items = [
         ("任务管理器", Message::BarTaskMgr),
         ("命令提示符(管理员)", Message::BarCmd),
     ];
     let rows = items.len() as f32;
-    let card_h = rows * item_h + (rows - 1.0) * 2.0 + 16.0;
+    let card_h = rows * item_h + (rows - 1.0) * gap + pad * 2.0;
     let (mx, my) = app
         .bar_menu
-        .unwrap_or((vw / 2.0, vh - app.bar_h() - 8.0));
+        .unwrap_or((vw / 2.0, vh - app.bar_h() - 8.0 * s));
 
-    let mut col = column![].spacing(2.0).padding(8.0);
+    let mut col = column![].spacing(gap).padding(pad);
     for (label, msg) in items {
         col = col.push(
             button(btn_center(
                 text(label)
-                    .size(12)
+                    .size(12.0 * s)
                     .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
             ))
             .on_press(msg)
@@ -1165,13 +1121,14 @@ fn bar_menu_popup(app: &App) -> Element<'_, Message> {
         );
     }
 
-    let card = container(col).width(Length::Fixed(BAR_MENU_W)).style(card_style());
+    let card = container(col).width(Length::Fixed(w)).style(card_style());
 
-    let left = mx.clamp(6.0, (vw - BAR_MENU_W - 6.0).max(6.0));
+    let margin = app.px(6.0);
+    let left = mx.clamp(margin, (vw - w - margin).max(margin));
     // 菜单底边保持在任务栏上沿之外，向上展开。
-    let bottom = (vh - my + 4.0)
-        .max(app.bar_h() + 6.0)
-        .min((vh - card_h - 6.0).max(app.bar_h() + 6.0));
+    let bottom = (vh - my + 4.0 * s)
+        .max(app.bar_h() + 6.0 * s)
+        .min((vh - card_h - 6.0 * s).max(app.bar_h() + 6.0 * s));
 
     container(card)
         .width(Length::Fill)
@@ -1210,14 +1167,14 @@ fn dur_text(sec: u32) -> String {
     }
 }
 
-fn kv_row<'a>(k: &'static str, v: String) -> Element<'a, Message> {
+fn kv_row<'a>(k: &'static str, v: String, font: f32) -> Element<'a, Message> {
     row![
         text(k)
-            .size(11)
+            .size(font)
             .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
         horizontal_space(),
         text(v)
-            .size(11)
+            .size(font)
             .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
     ]
     .width(Length::Fill)
@@ -1232,6 +1189,11 @@ fn kv_row<'a>(k: &'static str, v: String) -> Element<'a, Message> {
 fn battery_popup(app: &App) -> Element<'_, Message> {
     let b = crate::sys::battery();
     let acc = accent(app).color;
+    let s = app.px(1.0);
+    let pw = app.px(BATT_POPUP_W);
+    let pad = 12.0 * s;
+    let inner_w = pw - pad * 2.0;
+    let kv_font = 11.0 * s;
 
     let state = if !b.present {
         "未检测到电池".to_string()
@@ -1245,15 +1207,15 @@ fn battery_popup(app: &App) -> Element<'_, Message> {
 
     let head = row![
         text("电池")
-            .size(13)
+            .size(13.0 * s)
             .font(yahei(iced::font::Weight::Bold))
             .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
         horizontal_space(),
         text(state)
-            .size(11)
+            .size(kv_font)
             .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
     ]
-    .width(Length::Fixed(BATT_POPUP_W - 24.0))
+    .width(Length::Fixed(inner_w))
     .align_y(Alignment::Center);
 
     let mut col = column![head].spacing(0.0).width(Length::Fill);
@@ -1266,16 +1228,22 @@ fn battery_popup(app: &App) -> Element<'_, Message> {
                 } else {
                     "电量未知".to_string()
                 })
-                .size(24)
+                .size(24.0 * s)
                 .font(yahei(iced::font::Weight::Bold))
                 .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
             )
-            .padding(iced::Padding { top: 10.0, right: 0.0, bottom: 8.0, left: 0.0 })
+            .padding(iced::Padding {
+                top: 10.0 * s,
+                right: 0.0,
+                bottom: 8.0 * s,
+                left: 0.0,
+            })
             .width(Length::Fill),
         );
 
         // 电量条：底槽 + 按百分比填充（低电量橙、严重不足红）
-        let bar_w = BATT_POPUP_W - 24.0;
+        let bar_w = inner_w;
+        let bar_h = 8.0 * s;
         let fill = if b.percent_known {
             (b.percent as f32 / 100.0).clamp(0.0, 1.0)
         } else {
@@ -1289,24 +1257,24 @@ fn battery_popup(app: &App) -> Element<'_, Message> {
             acc
         };
         let bar = container(
-            container(Space::new(Length::Fixed(bar_w * fill), Length::Fixed(8.0))).style(move |_| {
+            container(Space::new(Length::Fixed(bar_w * fill), Length::Fixed(bar_h))).style(move |_| {
                 CtStyle {
                     background: Some(fill_c.into()),
-                    border: Border { radius: 4.0.into(), ..Default::default() },
+                    border: Border { radius: (bar_h / 2.0).into(), ..Default::default() },
                     ..Default::default()
                 }
             }),
         )
         .width(Length::Fixed(bar_w))
-        .height(Length::Fixed(8.0))
+        .height(Length::Fixed(bar_h))
         .align_x(Alignment::Start)
-        .style(|_| CtStyle {
+        .style(move |_| CtStyle {
             background: Some(C_TRACK.into()),
-            border: Border { radius: 4.0.into(), ..Default::default() },
+            border: Border { radius: (bar_h / 2.0).into(), ..Default::default() },
             ..Default::default()
         });
         col = col.push(bar);
-        col = col.push(container(Space::new(Length::Fill, Length::Fixed(10.0))));
+        col = col.push(container(Space::new(Length::Fill, Length::Fixed(10.0 * s))));
 
         let power = if b.ac { "已接通交流电" } else { "仅使用电池" };
         let remain = match (b.charging, b.full_time, b.life_time) {
@@ -1323,30 +1291,36 @@ fn battery_popup(app: &App) -> Element<'_, Message> {
             "正常"
         };
 
-        col = col.push(kv_row("电源", power.to_string()));
-        col = col.push(container(Space::new(Length::Fill, Length::Fixed(4.0))));
-        col = col.push(kv_row("剩余", remain));
-        col = col.push(container(Space::new(Length::Fill, Length::Fixed(4.0))));
-        col = col.push(kv_row("电池状态", health.to_string()));
+        col = col.push(kv_row("电源", power.to_string(), kv_font));
+        col = col.push(container(Space::new(Length::Fill, Length::Fixed(4.0 * s))));
+        col = col.push(kv_row("剩余", remain, kv_font));
+        col = col.push(container(Space::new(Length::Fill, Length::Fixed(4.0 * s))));
+        col = col.push(kv_row("电池状态", health.to_string(), kv_font));
     } else {
         col = col.push(
             container(
                 text("本机没有系统可识别的电池")
-                    .size(11)
+                    .size(kv_font)
                     .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
             )
-            .padding(iced::Padding { top: 10.0, right: 0.0, bottom: 2.0, left: 0.0 })
+            .padding(iced::Padding {
+                top: 10.0 * s,
+                right: 0.0,
+                bottom: 2.0 * s,
+                left: 0.0,
+            })
             .width(Length::Fill),
         );
         col = col.push(kv_row(
             "电源",
             if b.ac { "已接通交流电" } else { "未接通交流电" }.to_string(),
+            kv_font,
         ));
     }
 
     let card = container(col)
-        .padding(12)
-        .width(Length::Fixed(BATT_POPUP_W))
+        .padding(pad)
+        .width(Length::Fixed(pw))
         .style(card_style());
 
     let (vw, _) = app.view_size();
@@ -1358,8 +1332,8 @@ fn battery_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_bat, BATT_POPUP_W),
-            bottom: app.bar_h() + 6.0,
+            right: anchor_right(vw, x_bat, pw),
+            bottom: app.bar_h() + 6.0 * s,
             left: 0.0,
         })
         .into()
@@ -1370,6 +1344,7 @@ fn cal_day_cell<'a>(
     cell: crate::calendar::Cell,
     today: (i32, u32, u32),
     acc: Color,
+    s: f32,
 ) -> Element<'a, Message> {
     let is_today = (cell.y, cell.m, cell.d) == today;
     let num_c = if is_today {
@@ -1386,9 +1361,10 @@ fn cal_day_cell<'a>(
     } else {
         C_FAINT
     };
+    let mark = 22.0 * s;
 
     let num = text(format!("{}", cell.d))
-        .size(12)
+        .size(12.0 * s)
         .font(yahei(if is_today {
             iced::font::Weight::Bold
         } else {
@@ -1397,14 +1373,14 @@ fn cal_day_cell<'a>(
         .style(move |_| TxStyle { color: Some(num_c), ..Default::default() });
 
     let mut num_box = container(num)
-        .width(Length::Fixed(22.0))
-        .height(Length::Fixed(22.0))
+        .width(Length::Fixed(mark))
+        .height(Length::Fixed(mark))
         .align_x(Alignment::Center)
         .align_y(Alignment::Center);
     if is_today {
         num_box = num_box.style(move |_| CtStyle {
             background: Some(acc.into()),
-            border: Border { radius: 11.0.into(), ..Default::default() },
+            border: Border { radius: (mark / 2.0).into(), ..Default::default() },
             ..Default::default()
         });
     }
@@ -1414,11 +1390,11 @@ fn cal_day_cell<'a>(
     column![
         num_box,
         text(label)
-            .size(9.0)
+            .size(9.0 * s)
             .style(move |_| TxStyle { color: Some(sub_c), ..Default::default() }),
     ]
-    .width(Length::Fixed(CAL_CELL_W))
-    .height(Length::Fixed(CAL_CELL_H))
+    .width(Length::Fixed(CAL_CELL_W * s))
+    .height(Length::Fixed(CAL_CELL_H * s))
     .spacing(0.0)
     .align_x(Alignment::Center)
     .into()
@@ -1432,7 +1408,9 @@ fn cal_day_cell<'a>(
  *  截图底部那条「－ 30 分钟 ＋ 开始专注」是 Win10 专注助手，用户明确不做。 */
 fn calendar_popup(app: &App) -> Element<'_, Message> {
     let acc = accent(app).color;
-    // sys::now() 给的是 u16 七元组，calendar 内部统一用 i32/u32，这里一次性转好
+    let s = app.px(1.0);
+    let cell_w = CAL_CELL_W * s;
+    let pw = app.px(CAL_POPUP_W);
     let (ty, tm, td, _, _, _, _) = crate::sys::now();
     let today = (ty as i32, tm as u32, td as u32);
     let (vy, vm) = app.cal_ym.unwrap_or((ty as i32, tm as u32));
@@ -1445,15 +1423,15 @@ fn calendar_popup(app: &App) -> Element<'_, Message> {
     let l1 = format!("{}月{}日, 星期{}", vm, head_day, crate::sys::WEEK[w]);
     let l2 = crate::calendar::lunar_line(vy, vm, head_day);
 
-    let nav_btn = |s: &'static str, msg: Message| -> Element<'_, Message> {
+    let nav_btn = |label: &'static str, msg: Message| -> Element<'_, Message> {
         button(btn_center(
-            text(s)
-                .size(10)
+            text(label)
+                .size(10.0 * s)
                 .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
         ))
         .on_press(msg)
-        .width(Length::Fixed(26.0))
-        .height(Length::Fixed(22.0))
+        .width(Length::Fixed(26.0 * s))
+        .height(Length::Fixed(22.0 * s))
         .padding(0)
         .style(menu_btn_sel(false))
         .into()
@@ -1464,66 +1442,76 @@ fn calendar_popup(app: &App) -> Element<'_, Message> {
         horizontal_space(),
         button(btn_center(
             text(format!("{}年{}月", vy, vm))
-                .size(12)
+                .size(12.0 * s)
                 .font(yahei(iced::font::Weight::Bold))
                 .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
         ))
         .on_press(Message::CalToday)
-        .width(Length::Fixed(120.0))
-        .height(Length::Fixed(22.0))
+        .width(Length::Fixed(120.0 * s))
+        .height(Length::Fixed(22.0 * s))
         .padding(0)
         .style(menu_btn_sel(false)),
         horizontal_space(),
         nav_btn(">", Message::CalNext),
     ]
-    .width(Length::Fixed(CAL_CELL_W * 7.0))
+    .width(Length::Fixed(cell_w * 7.0))
     .align_y(Alignment::Center);
 
     // 周标题（周一起）
     let mut head_row = row![].spacing(0.0);
-    for s in ["一", "二", "三", "四", "五", "六", "日"] {
+    for label in ["一", "二", "三", "四", "五", "六", "日"] {
         head_row = head_row.push(
             container(
-                text(s)
-                    .size(10)
+                text(label)
+                    .size(10.0 * s)
                     .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
             )
-            .width(Length::Fixed(CAL_CELL_W))
+            .width(Length::Fixed(cell_w))
             .align_x(Alignment::Center),
         );
     }
 
     let cells = crate::calendar::month_grid(vy, vm);
-    let mut grid = column![].spacing(2.0);
+    let mut grid = column![].spacing(2.0 * s);
     for r in 0..6 {
         let mut line = row![].spacing(0.0);
         for c in 0..7 {
-            line = line.push(cal_day_cell(cells[r * 7 + c], today, acc));
+            line = line.push(cal_day_cell(cells[r * 7 + c], today, acc, s));
         }
         grid = grid.push(line);
     }
 
     let body = column![
         text(l1)
-            .size(14)
+            .size(14.0 * s)
             .font(yahei(iced::font::Weight::Bold))
             .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
         container(
             text(l2)
-                .size(11)
+                .size(11.0 * s)
                 .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
         )
-        .padding(iced::Padding { top: 2.0, right: 0.0, bottom: 8.0, left: 0.0 }),
+        .padding(iced::Padding {
+            top: 2.0 * s,
+            right: 0.0,
+            bottom: 8.0 * s,
+            left: 0.0,
+        }),
         nav,
-        container(head_row).padding(iced::Padding { top: 6.0, right: 0.0, bottom: 4.0, left: 0.0 }),
+        container(head_row).padding(iced::Padding {
+            top: 6.0 * s,
+            right: 0.0,
+            bottom: 4.0 * s,
+            left: 0.0,
+        }),
         grid,
     ]
     .spacing(0.0)
     .align_x(Alignment::Center);
 
     let card = container(body)
-        .padding(12)
-        .width(Length::Fixed(CAL_POPUP_W))
+        .padding(12.0 * s)
+        .width(Length::Fixed(pw))
         .style(card_style());
 
     let (vw, _) = app.view_size();
@@ -1535,8 +1523,8 @@ fn calendar_popup(app: &App) -> Element<'_, Message> {
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: anchor_right(vw, x_time, CAL_POPUP_W),
-            bottom: app.bar_h() + 6.0,
+            right: anchor_right(vw, x_time, pw),
+            bottom: app.bar_h() + 6.0 * s,
             left: 0.0,
         })
         .into()
@@ -1653,7 +1641,7 @@ fn tray_time_cell<'a>(
             .size((font - 1.5).max(8.0))
             .style(|_| TxStyle { color: Some(C_SUB), ..Default::default() }),
     ]
-    .spacing(1.0)
+    .spacing((font * 0.09).max(0.8))
     .align_x(Alignment::Center);
 
     button(
@@ -1790,63 +1778,63 @@ fn build_menu_icons(app: &App) -> Vec<IconItem> {
     let fade = ease_out_cubic(app.start_anim_p);
     let (_, vh) = app.view_size();
     let bar_h = app.bar_h();
+    let m = app.menu_m();
     let items = tools::start_items();
 
-    // 卡片外有一圈 MENU_SHADOW 的投影垫底，所以卡片的左上角 / 底边都要把这段扣掉
-    let card_left = MENU_OVERLAY_PAD + 12.0 + MENU_SHADOW;
+    // 卡片外有一圈浮层/面板内边距（全部来自 MenuMetrics，随分辨率缩放）
+    let frame_pad = 12.0 * m.s;
+    let card_left = m.overlay_pad + frame_pad + MENU_SHADOW * m.s;
     // 与三列卡片共用同一高度公式，左列图标仍逐行精确对齐。
     let card_h = start_menu_height(app);
-    let card_bottom = vh - (bar_h + 6.0) - 10.0 - MENU_SHADOW + menu_slide(app);
+    let card_bottom = vh - (bar_h + 6.0 * m.s) - 10.0 * m.s - MENU_SHADOW * m.s + menu_slide(app);
     let card_top = card_bottom - card_h;
-    // 英雄栏横跨卡片顶部，下面才是轨道 + 两列列表
-    let content_top = card_top + MENU_HERO_H + 1.0;
+    // 顶部品牌栏横跨卡片顶部，下面才是轨道 + 两列列表
+    let content_top = card_top + m.hero_h + 1.0;
 
-    // 左列：强调色轨道上的图标，水平居中。
-    // 悬停那一项被白色伸展胶囊覆盖 → 图标改画成深强调色（白底上可见）；其余白色。
-    let rail_cx = card_left + MENU_RAIL_W / 2.0;
-    let first_cy = content_top + MENU_RAIL_PAD + MENU_RAIL_TOP_GAP + MENU_RAIL_ROW_H / 2.0;
+    // 左列：图标轨道上的图标，水平居中。
+    // 悬停那一项被白色伸展胶囊覆盖 → 图标改画成深强调色（白底上可见）；其余白色/强调色。
+    let rail_cx = card_left + m.rail_w / 2.0;
+    let first_cy = content_top + m.rail_pad + m.rail_top_gap + m.rail_row_h / 2.0;
 
-    // 关机 / 重启贴底：最后一个按钮底边 = 卡片底 - MENU_RAIL_PAD，往上按行高数
+    // 关机 / 重启贴底：最后一个按钮底边 = 卡片底 - rail_pad，往上按行高数
     let n = items.len();
-    let bottom_top = card_bottom - MENU_RAIL_PAD - MENU_RAIL_ROW_H; // 最后一行按钮的顶边
+    let bottom_top = card_bottom - m.rail_pad - m.rail_row_h;
     let split = n.saturating_sub(2); // 后两项（关机/重启）走底部
+    let rail_gap = 2.0 * m.s;
 
     for (i, (icon, _, _)) in items.iter().enumerate() {
         let cy = if i < split {
-            first_cy + i as f32 * (MENU_RAIL_ROW_H + 2.0)
+            first_cy + i as f32 * (m.rail_row_h + rail_gap)
         } else {
             let j = (n - 1 - i) as f32; // 0 = 最后一个
-            bottom_top - j * (MENU_RAIL_ROW_H + 2.0) + MENU_RAIL_ROW_H / 2.0
+            bottom_top - j * (m.rail_row_h + rail_gap) + m.rail_row_h / 2.0
         };
-        v.push(IconItem::new(*icon, with_a(c.color, fade), rail_cx, cy, MENU_ICON));
+        v.push(IconItem::new(*icon, with_a(c.color, fade), rail_cx, cy, m.icon));
     }
 
     /* ---- 分类列行首图标（无列头，直接列表）----
-     * 坐标与 category_panel 布局严格同源：
-     *   分类列左缘 = card_left + MENU_RAIL_W
-     *   列 padding top MENU_LIST_PAD_Y；行 i 顶边 = content_top + MENU_LIST_PAD_Y + i * 行高
-     *   行内：左 padding (MENU_COL_PAD + MENU_ROW_PAD) → 图标
-     * 颜色跟随行状态：选中行是深强调色实心块 → 图标白色；其余次要文字灰。 */
-    let panel_x = card_left + MENU_RAIL_W + 1.0;
-    let icon_cx = panel_x + MENU_COL_PAD + MENU_ROW_PAD + MENU_CAT_ICON / 2.0;
-    let rows_top = content_top + MENU_LIST_PAD_Y;
+     * 坐标与 category_panel 布局严格同源（全部取同一个 MenuMetrics）。 */
+    let panel_x = card_left + m.rail_w + 1.0;
+    let icon_cx = panel_x + m.col_pad + m.row_pad + m.cat_icon / 2.0;
+    let rows_top = content_top + m.list_pad_y;
     for (i, group) in app.tool_groups.iter().enumerate() {
         let sel = app.tool_cat == Some(i);
         let cy = rows_top
-            + i as f32 * (MENU_CAT_ROW_H + MENU_ROW_GAP)
-            + MENU_CAT_ROW_H / 2.0;
+            + i as f32 * (m.cat_row_h + m.row_gap)
+            + m.cat_row_h / 2.0;
         v.push(IconItem::new(
             crate::icons::icon_for_category(&group.name),
             with_a(if sel { Color::WHITE } else { c.color }, fade),
             icon_cx,
             cy,
-            MENU_CAT_ICON,
+            m.cat_icon,
         ));
     }
     v
 }
 /* ============================ 菜单浮层 ============================ */
 fn menu_overlay(app: &App) -> Element<'_, Message> {
+    let m = app.menu_m();
     let card = mouse_area(build_menu_panel(app)).on_press(Message::CloseMenus);
     container(card)
         .width(Length::Fill)
@@ -1856,21 +1844,22 @@ fn menu_overlay(app: &App) -> Element<'_, Message> {
         .padding(iced::Padding {
             top: 0.0,
             right: 0.0,
-            bottom: app.bar_h() + (6.0),
-            left: (MENU_OVERLAY_PAD),
+            bottom: app.bar_h() + 6.0 * m.s,
+            left: m.overlay_pad,
         })
         .into()
 }
 
 fn build_menu_panel(app: &App) -> Element<'_, Message> {
+    let m = app.menu_m();
     let mut r = row![]
-        .spacing((10.0))
+        .spacing(10.0 * m.s)
         .align_y(Alignment::End)
         .padding(iced::Padding {
             top: 0.0,
-            right: (12.0),
-            bottom: (10.0),
-            left: (12.0),
+            right: 12.0 * m.s,
+            bottom: 10.0 * m.s,
+            left: 12.0 * m.s,
         });
     if start_visible(app) {
         r = r.push(menu_shadow(start_menu_panel(app)));
@@ -2021,26 +2010,27 @@ fn start_visible(app: &App) -> bool {
 
 /// 开始菜单整体滑入偏移（0 = 完全展开，h = 完全在下方不可见）。
 fn menu_slide(app: &App) -> f32 {
-    // 向上淡入：位移 24px（不是从整高滑上来），透明度同步 0→1
-    (1.0 - ease_out_cubic(app.start_anim_p)) * 24.0
+    // 向上淡入：位移 24px（按开始菜单缩放系数），透明度同步 0→1
+    (1.0 - ease_out_cubic(app.start_anim_p)) * 24.0 * app.menu_m().s
 }
 
 fn start_menu_height(app: &App) -> f32 {
     let (_, vh) = app.view_size();
-    let cap = (vh - app.bar_h() - 28.0).max(360.0);
+    let m = app.menu_m();
+    let cap = (vh - app.bar_h() - 24.0 * m.s).max(120.0);
     let rows = app.tool_groups.len().max(6) as f32;
-    let want = MENU_HERO_H
+    let want = m.hero_h
         + 1.0
-        + MENU_LIST_PAD_Y * 2.0
-        + rows * (MENU_CAT_ROW_H + MENU_ROW_GAP);
-    want.clamp(440.0, (vh * 0.80).min(cap).max(440.0))
+        + m.list_pad_y * 2.0
+        + rows * (m.cat_row_h + m.row_gap);
+    // 从旧版 477px 收低到 8 类约 419px（行高 50→44、英雄栏 56→50），视觉样式保持不变。
+    want.min((vh * 0.62).min(cap).max(m.hero_h + 40.0))
 }
 
 /// 分类列与工具列共用的列宽：两列始终等宽；屏幕窄时两列一起缩。
 fn menu_col_w(app: &App) -> f32 {
     let (vw, _) = app.view_size();
-    let avail = vw - MENU_OVERLAY_PAD - 34.0 - MENU_RAIL_W;
-    (avail * 0.5).clamp(210.0, MENU_TOOLS_W.min(MENU_CAT_W))
+    app.menu_m().col_w(vw)
 }
 
 fn menu_divider() -> Element<'static, Message> {
@@ -2083,22 +2073,22 @@ fn total_tools(app: &App) -> usize {
 }
 
 fn start_menu_panel(app: &App) -> Element<'_, Message> {
+    let m = app.menu_m();
+    let s = m.s;
     let h = start_menu_height(app);
     // 顶部品牌栏 + 下方 1px 分隔线
-    let body_h = h - MENU_HERO_H - 1.0;
+    let body_h = h - m.hero_h - 1.0;
     // 整体淡入透明度（与向上位移同步 0→1）
     let fade = ease_out_cubic(app.start_anim_p);
 
     /* ---- 整体纯白 + 细线分割：顶部品牌栏（白底，深绿字标）---- */
-    // PE Logo（D:\竹影清风PE\ZYWLOGO.ico → 128×128 RGBA）与品牌字标
-    // 「竹影清风PE维护系统」（斜体 Black/Medium 混排，深绿渐变，1068×128 RGBA 位图）
     const LOGO_RGBA: &[u8] = include_bytes!("../res/logo_128.rgba");
     const WORDMARK_RGBA: &[u8] = include_bytes!("../res/wordmark.rgba");
-    // 顶部 Logo 动画：随菜单展开淡入 + 持续轻微呼吸缩放（31 → 33.2px，周期 2.6s）
+    // 顶部 Logo 动画：随菜单展开淡入 + 持续轻微呼吸缩放，尺寸随 MenuMetrics 缩放
     let ap = app.start_anim_p.clamp(0.0, 1.0);
     let logo_alpha = ((ap - 0.10) / 0.60).clamp(0.0, 1.0) * fade;
     let breath = ((app.logo_t * std::f32::consts::TAU / 2.6).sin() * 0.5 + 0.5).clamp(0.0, 1.0);
-    let logo_sz = 31.0 + 2.2 * breath;
+    let logo_sz = (31.0 + 2.2 * breath) * s;
     let wm_alpha = ((ap - 0.30) / 0.70).clamp(0.0, 1.0) * fade;
     let logo = image(iced::widget::image::Handle::from_rgba(
         128,
@@ -2113,45 +2103,43 @@ fn start_menu_panel(app: &App) -> Element<'_, Message> {
         128,
         WORDMARK_RGBA.to_vec(),
     ))
-    .width(Length::Fixed(183.6))
-    .height(Length::Fixed(22.0))
+    .width(Length::Fixed(183.6 * s))
+    .height(Length::Fixed(22.0 * s))
     .opacity(wm_alpha);
 
     let hero = container(
         row![logo, wordmark]
-            .spacing(4.0 + 4.0 * ease_out_cubic(app.start_anim_p))
+            .spacing((4.0 + 4.0 * ease_out_cubic(app.start_anim_p)) * s)
             .align_y(Alignment::Center),
     )
     .width(Length::Fill)
-    .height(Length::Fixed(MENU_HERO_H))
+    .height(Length::Fixed(m.hero_h))
     .padding(iced::Padding {
         top: 0.0,
         right: 0.0,
         bottom: 0.0,
-        left: MENU_ROW_PAD,
+        left: m.row_pad,
     })
     .align_x(Alignment::Start)
     .align_y(Alignment::Center);
 
     let header = column![hero, menu_head_line_a(fade)].spacing(0).width(Length::Fill);
 
-    /* ---- 左列：白色图标轨道（右侧一条 1px 竖线与分类列分割）----
-     * 上：切换主题 / 刷新系统；下：关机 / 重启（Fill 顶到底部，电源组单独分隔）。
-     * 悬停时按钮本身横向伸展成白色胶囊显示完整名称（见 rail_pill 浮层 + 图标层）。 */
+    /* ---- 左列：白色图标轨道（右侧一条 1px 竖线与分类列分割）---- */
     let items = tools::start_items();
     let mut rail_col = column![]
-        .spacing(2.0)
-        .padding(MENU_RAIL_PAD)
-        .width(Length::Fixed(MENU_RAIL_W))
+        .spacing(2.0 * s)
+        .padding(m.rail_pad)
+        .width(Length::Fixed(m.rail_w))
         .height(Length::Fill);
 
-    rail_col = rail_col.push(Space::new(Length::Fill, Length::Fixed(MENU_RAIL_TOP_GAP)));
+    rail_col = rail_col.push(Space::new(Length::Fill, Length::Fixed(m.rail_top_gap)));
 
     for (i, &(_, _name, action)) in items.iter().enumerate() {
         if i == items.len().saturating_sub(2) {
             rail_col = rail_col.push(Space::new(Length::Fill, Length::Fill));
             rail_col = rail_col.push(
-                container(Space::new(Length::Fixed(24.0), Length::Fixed(1.0)))
+                container(Space::new(Length::Fixed(24.0 * s), Length::Fixed(1.0)))
                     .width(Length::Fill)
                     .height(Length::Fixed(1.0))
                     .align_x(Alignment::Center)
@@ -2160,9 +2148,9 @@ fn start_menu_panel(app: &App) -> Element<'_, Message> {
                         ..Default::default()
                     }),
             );
-            rail_col = rail_col.push(Space::new(Length::Fill, Length::Fixed(8.0)));
+            rail_col = rail_col.push(Space::new(Length::Fill, Length::Fixed(8.0 * s)));
         }
-        let placeholder = Space::new(Length::Fixed(MENU_ICON), Length::Fixed(MENU_ICON));
+        let placeholder = Space::new(Length::Fixed(m.icon), Length::Fixed(m.icon));
         let btn = button(
             container(placeholder)
                 .width(Length::Fill)
@@ -2171,8 +2159,8 @@ fn start_menu_panel(app: &App) -> Element<'_, Message> {
                 .align_y(Alignment::Center),
         )
         .on_press(Message::Launch(action))
-        .width(Length::Fixed(MENU_RAIL_W - MENU_RAIL_PAD * 2.0))
-        .height(Length::Fixed(MENU_RAIL_ROW_H))
+        .width(Length::Fixed(m.rail_w - m.rail_pad * 2.0))
+        .height(Length::Fixed(m.rail_row_h))
         .padding(0)
         .style(rail_btn());
         rail_col = rail_col.push(
@@ -2183,13 +2171,10 @@ fn start_menu_panel(app: &App) -> Element<'_, Message> {
     }
 
     let rail = container(rail_col)
-        .width(Length::Fixed(MENU_RAIL_W))
+        .width(Length::Fixed(m.rail_w))
         .height(Length::Fill);
-    // 展开/收起只跟随鼠标悬停/离开那个按钮本身（见上方每个按钮的 mouse_area）
 
     // 右侧区域：分类列常驻；二级工具列宽度随 tool_anim_p 从 0 平滑展开到 1+col_w。
-    // 工具列内容按最终宽度排版（SlideBox 不压缩子内容），只按动画宽度裁剪可见部分，
-    // 避免宽度动画期间文字重排/换行。卡片宽度 total_w 每帧变化 → 顶部 Logo 自动居中跟随。
     let mut right = row![].spacing(0).width(Length::Fill).height(Length::Fill);
     let col_w = menu_col_w(app);
     let sec_full = 1.0 + col_w;
@@ -2204,7 +2189,7 @@ fn start_menu_panel(app: &App) -> Element<'_, Message> {
             right = right.push(slide_box(sec_w, body_h, 0.0, 0.0, true, content));
         }
     }
-    let total_w = MENU_RAIL_W + 1.0 + col_w + sec_w;
+    let total_w = m.rail_w + 1.0 + col_w + sec_w;
     let right_area = mouse_area(right).on_exit(Message::ToolAreaLeave);
 
     let body = row![rail, menu_divider_a(fade), right_area]
@@ -2217,7 +2202,7 @@ fn start_menu_panel(app: &App) -> Element<'_, Message> {
         .height(Length::Fixed(h))
         .style(start_card_style_a(fade));
 
-    // 打开/关闭：整卡向上淡入 / 向下淡出（SlideBox 平移 24px，不压缩内容）
+    // 打开/关闭：整卡向上淡入 / 向下淡出（SlideBox 平移，不压缩内容）
     let slide = menu_slide(app);
     slide_box(total_w, h, 0.0, slide, false, card)
 }
@@ -2240,26 +2225,28 @@ fn start_card_style_a(a: f32) -> impl Fn(&Theme) -> CtStyle {
 /// 悬停/按下是中性浅灰；未选中行白底黑字。
 fn category_panel(app: &App, h: f32, a: f32) -> Element<'_, Message> {
     let acc = accent(app);
-    let mut list = column![].spacing(MENU_ROW_GAP).width(Length::Fill);
+    let m = app.menu_m();
+    let s = m.s;
+    let mut list = column![].spacing(m.row_gap).width(Length::Fill);
 
     for (i, group) in app.tool_groups.iter().enumerate() {
         let sel = app.tool_cat == Some(i);
 
         let label = row![
             // 图标占位：图标本体由 canvas 层（build_menu_icons）画在完全相同的位置
-            Space::new(Length::Fixed(MENU_CAT_ICON), Length::Fixed(MENU_CAT_ICON)),
-            text(group.name.clone()).size(15).style(move |_| TxStyle {
+            Space::new(Length::Fixed(m.cat_icon), Length::Fixed(m.cat_icon)),
+            text(group.name.clone()).size(15.0 * s).style(move |_| TxStyle {
                 color: Some(with_a(if sel { Color::WHITE } else { acc.color }, a)),
                 ..Default::default()
             }),
         ]
-        .spacing(MENU_CAT_ICON_GAP)
+        .spacing(m.cat_icon_gap)
         .align_y(Alignment::Center);
 
         let content = container(
             row![label]
                 .align_y(Alignment::Center)
-                .padding([0.0, MENU_ROW_PAD]),
+                .padding([0.0, m.row_pad]),
         )
         .width(Length::Fill)
         .height(Length::Fill)
@@ -2268,7 +2255,7 @@ fn category_panel(app: &App, h: f32, a: f32) -> Element<'_, Message> {
         let btn = button(content)
             .on_press(Message::ToolCatPick(i))
             .width(Length::Fill)
-            .height(Length::Fixed(MENU_CAT_ROW_H))
+            .height(Length::Fixed(m.cat_row_h))
             .padding(0)
             .style(cat_btn_sel(sel, with_a(acc.color, a), with_a(mix_white(acc.color, 0.22), a)));
 
@@ -2279,18 +2266,18 @@ fn category_panel(app: &App, h: f32, a: f32) -> Element<'_, Message> {
     column![list]
         .spacing(0)
         .padding(iced::Padding {
-            top: MENU_LIST_PAD_Y,
-            right: MENU_COL_PAD,
-            bottom: MENU_LIST_PAD_Y,
-            left: MENU_COL_PAD,
+            top: m.list_pad_y,
+            right: m.col_pad,
+            bottom: m.list_pad_y,
+            left: m.col_pad,
         })
         .width(Length::Fixed(menu_col_w(app)))
         .height(Length::Fixed(h))
         .into()
 }
 
-/// 工具列专用的细滚动条（4px 圆头滑块 + 10px 轨道，Win11 风格）。
-fn menu_scroll_style() -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style {
+/// 工具列专用的细滚动条（圆头滑块 + 轨道，Win11 风格），宽度随分辨率缩放。
+fn menu_scroll_style(radius: f32) -> impl Fn(&Theme, scrollable::Status) -> scrollable::Style {
     move |_t, s| {
         let thumb = match s {
             scrollable::Status::Hovered { .. } | scrollable::Status::Dragged { .. } => {
@@ -2304,7 +2291,7 @@ fn menu_scroll_style() -> impl Fn(&Theme, scrollable::Status) -> scrollable::Sty
             scroller: scrollable::Scroller {
                 color: thumb,
                 border: Border {
-                    radius: 2.0.into(),
+                    radius: radius.into(),
                     ..Default::default()
                 },
             },
@@ -2318,36 +2305,37 @@ fn menu_scroll_style() -> impl Fn(&Theme, scrollable::Status) -> scrollable::Sty
     }
 }
 
-/// 当前分类的软件列表：16px 加粗分类名 + 数量（40px 小标题），下面细分隔线 + 52px 行高列表。
+/// 当前分类的软件列表：行高、图标、字号、内外边距全部随 MenuMetrics 缩放。
 fn tool_list_panel(app: &App, cat: usize, h: f32, a: f32) -> Element<'_, Message> {
+    let m = app.menu_m();
+    let s = m.s;
     let group = app.tool_groups.get(cat);
-
 
     let body: Element<'_, Message> = match group {
         Some(g) if !g.apps.is_empty() => {
-            let mut list = column![].spacing(MENU_ROW_GAP).width(Length::Fill);
+            let mut list = column![].spacing(m.row_gap).width(Length::Fill);
             for (i, tool) in g.apps.iter().enumerate() {
                 let icon_view: Element<'_, Message> = if let Some(handle) = &tool.icon {
                     container(
                         image(handle.clone())
-                            .width(Length::Fixed(MENU_TOOL_ICON))
-                            .height(Length::Fixed(MENU_TOOL_ICON))
+                            .width(Length::Fixed(m.tool_icon))
+                            .height(Length::Fixed(m.tool_icon))
                             .opacity(a),
                     )
-                    .width(Length::Fixed(MENU_TOOL_ICON))
-                    .height(Length::Fixed(MENU_TOOL_ICON))
+                    .width(Length::Fixed(m.tool_icon))
+                    .height(Length::Fixed(m.tool_icon))
                     .align_x(Alignment::Center)
                     .align_y(Alignment::Center)
                     .into()
                 } else {
                     // 极少数程序无图标时，用名称首字兜底，不依赖系统图标字体。
                     let initial = tool.name.chars().next().unwrap_or('?').to_string();
-                    container(text(initial).size(14).style(move |_| TxStyle {
+                    container(text(initial).size(14.0 * s).style(move |_| TxStyle {
                         color: Some(with_a(C_SUB, a)),
                         ..Default::default()
                     }))
-                    .width(Length::Fixed(MENU_TOOL_ICON))
-                    .height(Length::Fixed(MENU_TOOL_ICON))
+                    .width(Length::Fixed(m.tool_icon))
+                    .height(Length::Fixed(m.tool_icon))
                     .align_x(Alignment::Center)
                     .align_y(Alignment::Center)
                     .into()
@@ -2356,14 +2344,14 @@ fn tool_list_panel(app: &App, cat: usize, h: f32, a: f32) -> Element<'_, Message
                 let content = container(
                     row![
                         icon_view,
-                        text(tool.name.clone()).size(15).style(move |_| TxStyle {
+                        text(tool.name.clone()).size(15.0 * s).style(move |_| TxStyle {
                             color: Some(with_a(C_TEXT, a)),
                             ..Default::default()
                         }),
                     ]
-                    .spacing(MENU_CAT_ICON_GAP)
+                    .spacing(m.cat_icon_gap)
                     .align_y(Alignment::Center)
-                    .padding([0.0, MENU_ROW_PAD]),
+                    .padding([0.0, m.row_pad]),
                 )
                 .width(Length::Fill)
                 .height(Length::Fill)
@@ -2372,7 +2360,7 @@ fn tool_list_panel(app: &App, cat: usize, h: f32, a: f32) -> Element<'_, Message
                 let item = button(content)
                     .on_press(Message::LaunchTool(cat, i))
                     .width(Length::Fill)
-                    .height(Length::Fixed(MENU_TOOL_ROW_H))
+                    .height(Length::Fixed(m.tool_row_h))
                     .padding(0)
                     .style(menu_btn());
                 list = list.push(item);
@@ -2382,16 +2370,16 @@ fn tool_list_panel(app: &App, cat: usize, h: f32, a: f32) -> Element<'_, Message
                 .height(Length::Fill)
                 .direction(scrollable::Direction::Vertical(
                     scrollable::Scrollbar::new()
-                        .width(10.0)
-                        .scroller_width(4.0)
-                        .margin(3.0),
+                        .width(10.0 * s)
+                        .scroller_width(4.0 * s)
+                        .margin(3.0 * s),
                 ))
-                .style(menu_scroll_style())
+                .style(menu_scroll_style(2.0 * s))
                 .into()
         }
         _ => container(
             text(app.tool_list_status.clone())
-                .size(13)
+                .size(13.0 * s)
                 .style(move |_| TxStyle {
                     color: Some(with_a(C_SUB, a)),
                     ..Default::default()
@@ -2407,10 +2395,10 @@ fn tool_list_panel(app: &App, cat: usize, h: f32, a: f32) -> Element<'_, Message
     let panel = column![body]
         .spacing(0)
         .padding(iced::Padding {
-            top: MENU_LIST_PAD_Y,
-            right: MENU_COL_PAD,
-            bottom: MENU_COL_PAD,
-            left: MENU_COL_PAD,
+            top: m.list_pad_y,
+            right: m.col_pad,
+            bottom: m.col_pad,
+            left: m.col_pad,
         })
         .width(Length::Fixed(menu_col_w(app)))
         .height(Length::Fixed(h));
@@ -2422,24 +2410,26 @@ fn tool_list_panel(app: &App, cat: usize, h: f32, a: f32) -> Element<'_, Message
 fn rail_icon_center(app: &App, idx: usize) -> (f32, f32) {
     let items = tools::start_items();
     let (_, vh) = app.view_size();
+    let m = app.menu_m();
     let h = start_menu_height(app);
-    let card_left = MENU_OVERLAY_PAD + 12.0 + MENU_SHADOW;
-    let card_bottom = vh - (app.bar_h() + 6.0) - 10.0 - MENU_SHADOW + menu_slide(app);
+    let card_left = m.overlay_pad + 12.0 * m.s + MENU_SHADOW * m.s;
+    let card_bottom = vh - (app.bar_h() + 6.0 * m.s) - 10.0 * m.s - MENU_SHADOW * m.s + menu_slide(app);
     let card_top = card_bottom - h;
-    let content_top = card_top + MENU_HERO_H + 1.0;
+    let content_top = card_top + m.hero_h + 1.0;
     let n = items.len();
     let split = n.saturating_sub(2);
+    let row_step = m.rail_row_h + 2.0 * m.s;
     let cy = if idx < split {
         content_top
-            + MENU_RAIL_PAD
-            + MENU_RAIL_TOP_GAP
-            + MENU_RAIL_ROW_H / 2.0
-            + idx as f32 * (MENU_RAIL_ROW_H + 2.0)
+            + m.rail_pad
+            + m.rail_top_gap
+            + m.rail_row_h / 2.0
+            + idx as f32 * row_step
     } else {
         let j = (n - 1 - idx) as f32;
-        card_bottom - MENU_RAIL_PAD - MENU_RAIL_ROW_H / 2.0 - j * (MENU_RAIL_ROW_H + 2.0)
+        card_bottom - m.rail_pad - m.rail_row_h / 2.0 - j * row_step
     };
-    (card_left + MENU_RAIL_W / 2.0, cy)
+    (card_left + m.rail_w / 2.0, cy)
 }
 
 /// 当前正在显示（含收起动画中）的轨道按钮和进度。
@@ -2460,46 +2450,51 @@ fn rail_active(app: &App) -> Option<(usize, f32)> {
 fn rail_pill(app: &App) -> Option<Element<'_, Message>> {
     let (idx, p) = rail_active(app)?;
     let label = tools::start_items().get(idx)?.1;
+    let m = app.menu_m();
+    let s = m.s;
 
     let (cx, cy) = rail_icon_center(app, idx);
-    let left = cx - MENU_RAIL_W / 2.0 + MENU_RAIL_PAD;
-    let top = cy - MENU_RAIL_ROW_H / 2.0;
+    let left = cx - m.rail_w / 2.0 + m.rail_pad;
+    let top = cy - m.rail_row_h / 2.0;
 
-    let btn_w = MENU_RAIL_W - MENU_RAIL_PAD * 2.0;
+    let btn_w = m.rail_w - m.rail_pad * 2.0;
     // EaseOutCubic：起步快、收尾稳，像 Win11 胶囊平滑滑出
     let e = 1.0 - (1.0 - p).powi(3);
-    let w = btn_w + (MENU_RAIL_PILL_W - btn_w) * e;
+    let w = btn_w + (m.rail_pill_w - btn_w) * e;
     let alpha = ((p - 0.85) / 0.15).clamp(0.0, 1.0);
     let text_color = Color { a: C_TEXT.a * alpha, ..C_TEXT };
+    // 左内边距让图标中心严格落在 rail_w/2（与画布层 rail_cx 同源）
+    let icon_box = 32.0 * s;
+    let pad_left = (m.rail_w / 2.0 - m.rail_pad - icon_box / 2.0).max(0.0);
 
     Some(
         container(
             container(
                 row![
                     // 图标占位（深色图标由最上层 canvas 画在胶囊上）
-                    Space::new(Length::Fixed(32.0), Length::Fixed(MENU_ICON)),
-                    text(label.to_string()).size(14).style(move |_| TxStyle {
+                    Space::new(Length::Fixed(icon_box), Length::Fixed(m.icon)),
+                    text(label.to_string()).size(14.0 * s).style(move |_| TxStyle {
                         color: Some(text_color),
                         ..Default::default()
                     }),
                 ]
-                .spacing(12.0)
+                .spacing(12.0 * s)
                 .align_y(Alignment::Center)
                 .padding(iced::Padding {
                     top: 0.0,
-                    right: 12.0,
+                    right: 12.0 * s,
                     bottom: 0.0,
-                    left: 6.0,
+                    left: pad_left,
                 }),
             )
             .width(Length::Fixed(w))
-            .height(Length::Fixed(MENU_RAIL_ROW_H))
+            .height(Length::Fixed(m.rail_row_h))
             .clip(true)
             .align_y(Alignment::Center)
-            .style(|_| CtStyle {
+            .style(move |_| CtStyle {
                 background: Some(Color::WHITE.into()),
                 border: Border {
-                    radius: 3.0.into(),
+                    radius: (3.0 * s).into(),
                     width: 1.0,
                     color: C_MENU_LINE,
                 },
@@ -2526,73 +2521,78 @@ fn rail_pill_icon(app: &App) -> Option<Element<'_, Message>> {
     let (icon, _, _) = tools::start_items().get(idx)?;
     let (cx, cy) = rail_icon_center(app, idx);
     let main = accent(app).color;
+    let m = app.menu_m();
     Some(crate::icons::layer(vec![crate::icons::IconItem::new(
         *icon,
         main,
         cx,
         cy,
-        MENU_ICON,
+        m.icon,
     )]))
 }
 fn theme_menu_panel(app: &App) -> Element<'_, Message> {
+    let m = app.menu_m();
+    let s = m.s;
     let mut col = column![]
         .spacing(0.0)
-        .padding(MENU_COL_PAD)
-        .width(Length::Fixed(THEME_MENU_W));
+        .padding(m.col_pad)
+        .width(Length::Fixed(m.theme_w));
 
     col = col.push(
         column![
             container(
                 row![
                     text("主题颜色")
-                        .size(18)
+                        .size(18.0 * s)
                         .font(yahei(iced::font::Weight::Bold))
                         .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
                     horizontal_space(),
                     text(format!("{} 种", ACCENTS.len()))
-                        .size(12)
+                        .size(12.0 * s)
                         .style(|_| TxStyle { color: Some(C_FAINT), ..Default::default() }),
                 ]
                 .align_y(Alignment::Center)
-                .padding([0.0, MENU_ROW_PAD]),
+                .padding([0.0, m.row_pad]),
             )
             .width(Length::Fill)
-            .height(Length::Fixed(56.0))
+            .height(Length::Fixed(56.0 * s))
             .align_y(Alignment::Center),
             menu_head_line(),
-            Space::new(Length::Fill, Length::Fixed(8.0)),
+            Space::new(Length::Fill, Length::Fixed(8.0 * s)),
         ]
         .spacing(0)
         .width(Length::Fill),
     );
 
-    let mut list = column![].spacing(MENU_ROW_GAP).width(Length::Fill);
+    let mut list = column![].spacing(m.row_gap).width(Length::Fill);
 
     for (i, a) in ACCENTS.iter().enumerate() {
         let sel = app.accent % ACCENTS.len() == i;
 
-        // 圆形色样；选中时外圈加 1.5px 同色圆环（中间留 2px 白，像系统颜色选择器）
-        let dot = container(Space::new(Length::Fixed(20.0), Length::Fixed(20.0)))
-            .width(Length::Fixed(20.0))
-            .height(Length::Fixed(20.0))
+        // 圆形色样；选中时外圈加 1.5px 同色圆环（中间留白，像系统颜色选择器）
+        let dot_sz = 20.0 * s;
+        let ring_sz = 26.0 * s;
+        let dot = container(Space::new(Length::Fixed(dot_sz), Length::Fixed(dot_sz)))
+            .width(Length::Fixed(dot_sz))
+            .height(Length::Fixed(dot_sz))
             .style(move |_| CtStyle {
                 background: Some(a.color.into()),
                 border: Border {
-                    radius: 10.0.into(),
+                    radius: (dot_sz / 2.0).into(),
                     ..Default::default()
                 },
                 ..Default::default()
             });
         let ring: Element<'_, Message> = container(dot)
-            .width(Length::Fixed(26.0))
-            .height(Length::Fixed(26.0))
+            .width(Length::Fixed(ring_sz))
+            .height(Length::Fixed(ring_sz))
             .align_x(Alignment::Center)
             .align_y(Alignment::Center)
             .style(move |_| CtStyle {
                 border: Border {
                     color: a.color,
                     width: if sel { 1.5 } else { 0.0 },
-                    radius: 13.0.into(),
+                    radius: (ring_sz / 2.0).into(),
                     ..Default::default()
                 },
                 ..Default::default()
@@ -2603,19 +2603,19 @@ fn theme_menu_panel(app: &App) -> Element<'_, Message> {
             row![
                 ring,
                 text(a.name)
-                    .size(14)
+                    .size(14.0 * s)
                     .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
                 horizontal_space(),
                 text(if sel { "使用中" } else { "" })
-                    .size(11)
+                    .size(11.0 * s)
                     .style(move |_| TxStyle {
                         color: Some(a.color),
                         ..Default::default()
                     }),
             ]
-            .spacing(10.0)
+            .spacing(10.0 * s)
             .align_y(Alignment::Center)
-            .padding([0.0, MENU_ROW_PAD]),
+            .padding([0.0, m.row_pad]),
         )
         .width(Length::Fill)
         .height(Length::Fill)
@@ -2624,7 +2624,7 @@ fn theme_menu_panel(app: &App) -> Element<'_, Message> {
         let btn = button(content)
             .on_press(Message::ThemePick(i))
             .width(Length::Fill)
-            .height(Length::Fixed(THEME_ROW_H))
+            .height(Length::Fixed(m.theme_row_h))
             .padding(0)
             .style(theme_row_btn(sel));
         list = list.push(btn);
@@ -2659,6 +2659,7 @@ fn theme_row_btn(sel: bool) -> impl Fn(&Theme, button::Status) -> BtnStyle {
 /* ============================ 报错弹窗 ============================ */
 fn popup_layer(app: &App) -> Element<'_, Message> {
     let msg = app.popup.clone().unwrap_or_default();
+    let s = app.px(1.0);
 
     let backdrop = mouse_area(
         container(Space::new(Length::Fill, Length::Fill))
@@ -2674,29 +2675,29 @@ fn popup_layer(app: &App) -> Element<'_, Message> {
     let card = container(
         column![
             text("提示")
-                .size(15)
+                .size(15.0 * s)
                 .font(yahei(iced::font::Weight::Bold))
                 .style(|_| TxStyle { color: Some(C_TEXT), ..Default::default() }),
-            container(text(msg).size(13).style(|_| TxStyle {
+            container(text(msg).size(13.0 * s).style(|_| TxStyle {
                 color: Some(C_SUB),
                 ..Default::default()
             }))
             .width(Length::Fill),
             button(
                 text("确定")
-                    .size(13)
+                    .size(13.0 * s)
                     .style(|_| TxStyle { color: Some(Color::WHITE), ..Default::default() }),
             )
             .on_press(Message::PopupClose)
-            .width(Length::Fixed(120.0))
-            .padding(8)
+            .width(Length::Fixed(120.0 * s))
+            .padding(8.0 * s)
             .style(popup_btn()),
         ]
-        .spacing(14)
+        .spacing(14.0 * s)
         .align_x(Alignment::Center),
     )
-    .padding(24)
-    .width(Length::Fixed(320.0))
+    .padding(24.0 * s)
+    .width(Length::Fixed(320.0 * s))
     .style(card_style());
 
     stack(vec![
@@ -2953,7 +2954,7 @@ fn topright_panel(app: &App) -> Element<'_, Message> {
                         .style(|_| TxStyle { color: Some(Color::WHITE), ..Default::default() }),
                 )
                 .on_press(go_msg)
-                .padding([4.0, 10.0])
+                .padding([app.px(4.0), app.px(10.0)])
                 .style(tool_btn(c));
                 row![
                     text(s.clone())

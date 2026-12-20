@@ -293,10 +293,14 @@ impl App {
     pub fn view_size(&self) -> (f32, f32) {
         layout::logical_size(self.view_px.0, self.view_px.1, 1.0)
     }
-    /// 自动分辨率缩放系数。普通分辨率 = 1.0（视图与未缩放完全一致）；
-    /// 低分辨率时按比例缩小到 0.6~1.0，让桌面/面板装得下。
+    /// 自动分辨率缩放系数：低分辨率等比缩小，普通/高分屏保持 1.0 原设计尺寸（不再放大）。
+    /// 小窗口至少按 0.72 渲染，保证托盘浮层/面板文字仍可读。
     pub fn px(&self, v: f32) -> f32 {
-        v * self.scale
+        v * self.scale.clamp(0.72, 1.0)
+    }
+    /// 开始菜单几何（按当前分辨率缩放）；布局、图标层、悬停胶囊共用这一份。
+    pub fn menu_m(&self) -> theme::MenuMetrics {
+        theme::MenuMetrics::new(self.scale)
     }
     /// 当前任务栏高度：**按逻辑屏高实时算**（不是常量）。
     /// 逻辑像素已由 iced 折算掉 DPI，所以 4K@200%（1080 逻辑高）仍是 40px，

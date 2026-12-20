@@ -108,10 +108,10 @@ pub const DESK_PAD_Y: f32 = 10.0 / 3.0;   // 桌面顶距（Windows 首项 y=5 p
 /* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。
  * 高度不是固定值 —— 见下方 bar_h_for()：按**逻辑屏高**实时算。
  * 按反馈把整条高度曲线放大 1.5 倍：1080 逻辑高 60px，4K@100%（2160）96px。 */
-pub const BAR_H: f32 = 60.0;          // 任务栏基准高（1080 逻辑高下的值）
+pub const BAR_H: f32 = 44.0;          // 任务栏基准高（1080 逻辑高下的值）
 pub const BAR_H_REF: f32 = 1080.0;    // 基准屏高
-pub const BAR_H_GAIN: f32 = 36.0;     // 屏高每超出基准 1 倍，任务栏加多少（原 24 × 1.5）
-pub const BAR_H_MAX: f32 = 96.0;      // 上限（原 64 × 1.5）
+pub const BAR_H_GAIN: f32 = 24.0;     // 屏高每超出基准 1 倍，任务栏加多少
+pub const BAR_H_MAX: f32 = 68.0;      // 上限
 /* 「设计基准高」：托盘各格宽、图标边长、字号都是按 40px 栏高画的。
  * BarMetrics 的 k 用 h / BAR_DESIGN_H，栏变高/变矮时内容等比跟随。 */
 pub const BAR_DESIGN_H: f32 = 40.0;
@@ -143,9 +143,15 @@ pub const TASK_BTN_GAP: f32 = 4.0;      // 按钮之间间距
  * 这样高分屏（4K@100%，逻辑高 2160）不会出现「栏细、字小、图标挤在一起」的别扭感，
  * 也不会在低分辨率下算得过大 —— 上下限见 BAR_H/BAR_H_MAX。 */
 pub fn bar_h_for(view_h: f32) -> f32 {
-    let extra = ((view_h - BAR_H_REF) / BAR_H_REF).max(0.0) * BAR_H_GAIN;
+    // 基准 1080 逻辑高 = 60px；低于基准按比例缩小（640×480 下约 30px），
+    // 高于基准按屏高增加并封顶 96px。上下都随分辨率连续变化，不再是低分辨率固定 60。
+    let base = if view_h >= BAR_H_REF {
+        BAR_H + ((view_h - BAR_H_REF) / BAR_H_REF).min(1.0) * BAR_H_GAIN
+    } else {
+        (BAR_H * view_h / BAR_H_REF).max(30.0)
+    };
     // 半像素对齐，避免 1px 描边发虚
-    ((BAR_H + extra).min(BAR_H_MAX) * 2.0).round() / 2.0
+    (base.min(BAR_H_MAX) * 2.0).round() / 2.0
 }
 
 /// 任务栏几何：以 40px 为基准的等比放大。
@@ -190,25 +196,27 @@ pub const CAL_POPUP_W: f32 = 324.0;
 pub const CAL_CELL_W: f32 = 42.0;        // 日期格宽（7 列正好 294）
 pub const CAL_CELL_H: f32 = 38.0;        // 日期格高（日期 + 下面一行农历）
 
-/* 开始菜单（Fluent 面板）：顶部强调色渐变英雄栏 + 左侧图标轨道 + 两列等宽列表。
+/* 开始菜单（纯白线条风）：顶部 Logo 栏 + 左侧图标轨道 + 两列等宽列表。
  * 交互亮点：悬停左列图标时，按钮本身横向伸展成白色胶囊，显示图标 + 完整名称。
- * 所有间距由下面常量统一约束，图标 canvas 层（ui::build_menu_icons）共用同一组常量。 */
-pub const MENU_HERO_H: f32 = 56.0;    // 顶部英雄栏高（渐变底 + 标题）
-pub const MENU_RAIL_W: f32 = 64.0;    // 左列（强调色图标轨道）宽
+ * 所有间距先以 1.0 设计基准定义，再经下方 MenuMetrics 按分辨率缩放。 */
+/* 以下是 1.0 缩放下的设计基准尺寸；实际布局全部经 MenuMetrics 乘分辨率系数，
+ * 不再直接拿这些常量排版（静态审计：开始菜单层不允许残留固定像素布局）。 */
+pub const MENU_HERO_H: f32 = 50.0;    // 顶部英雄栏高（Logo + 字标）
+pub const MENU_RAIL_W: f32 = 64.0;    // 左列（图标轨道）宽
 pub const MENU_RAIL_PAD: f32 = 10.0;  // 轨道内边距（按钮宽 = RAIL_W - 2*PAD）
-pub const MENU_RAIL_TOP_GAP: f32 = 10.0; // 轨道首枚图标距顶距离（与列表上边距同值 → 首行对齐）
-pub const MENU_RAIL_ROW_H: f32 = 50.0;// 左列每个图标按钮高（= 分类行高，悬停胶囊同高）
+pub const MENU_RAIL_TOP_GAP: f32 = 8.0; // 轨道首枚图标距顶距离
+pub const MENU_RAIL_ROW_H: f32 = 44.0;// 左列每个图标按钮高（= 分类行高，悬停胶囊同高）
 pub const MENU_RAIL_PILL_W: f32 = 148.0; // 悬停伸展后的胶囊宽
-pub const MENU_CAT_W: f32 = 268.0;    // 分类列宽（与工具列等宽）
-pub const MENU_TOOLS_W: f32 = 268.0;  // 工具列宽（与分类列等宽）
-#[allow(dead_code)] // 三列总宽的参考值，实际宽度按屏幕动态计算
-pub const MENU_W: f32 = MENU_RAIL_W + MENU_CAT_W + MENU_TOOLS_W + 1.0; // 总宽（含 1px 分隔线）
+pub const MENU_CAT_W: f32 = 268.0;    // 分类列设计宽（上限）
+pub const MENU_TOOLS_W: f32 = 268.0;  // 工具列设计宽（上限）
+#[allow(dead_code)] // 三列总宽的参考值，实际宽度按屏幕与缩放动态计算
+pub const MENU_W: f32 = MENU_RAIL_W + MENU_CAT_W + MENU_TOOLS_W + 1.0;
 pub const MENU_COL_PAD: f32 = 8.0;    // 列左右内边距
-pub const MENU_LIST_PAD_Y: f32 = 10.0;// 列表上下内边距
-pub const MENU_ROW_PAD: f32 = 14.0;   // 行内左右边距（与列内边距相加 = 22px 视觉左边距）
+pub const MENU_LIST_PAD_Y: f32 = 8.0; // 列表上下内边距
+pub const MENU_ROW_PAD: f32 = 14.0;   // 行内左右边距
 pub const MENU_ROW_GAP: f32 = 0.0;    // 行与行之间的间距（连续列表）
-pub const MENU_CAT_ROW_H: f32 = 50.0; // 分类行高
-pub const MENU_TOOL_ROW_H: f32 = 50.0;// 工具行高（与分类行一致）
+pub const MENU_CAT_ROW_H: f32 = 44.0; // 分类行高
+pub const MENU_TOOL_ROW_H: f32 = 44.0;// 工具行高（与分类行一致）
 pub const MENU_ICON: f32 = 24.0;      // 左列图标边长
 pub const MENU_CAT_ICON: f32 = 24.0;  // 分类行前的图标边长
 pub const MENU_CAT_ICON_GAP: f32 = 12.0; // 分类图标与名称的间距
@@ -219,8 +227,72 @@ pub const MENU_OVERLAY_PAD: f32 = 8.0;// 浮层左边距
 /* 列表行交互色：白底上的中性浅灰 */
 pub const C_ROW_HOVER: Color = Color::from_rgb(0.953, 0.949, 0.941); // #F3F2F0
 pub const C_ROW_PRESS: Color = Color::from_rgb(0.910, 0.902, 0.886); // #E8E6E2
-pub const THEME_MENU_W: f32 = 240.0;  // 主题菜单宽（与开始菜单同风格）
-pub const THEME_ROW_H: f32 = 40.0;    // 主题行高
+pub const THEME_MENU_W: f32 = 240.0;  // 主题菜单设计宽
+pub const THEME_ROW_H: f32 = 40.0;    // 主题行设计高
+
+/// 开始菜单几何：所有尺寸都由分辨率缩放系数 s 统一派生，布局层 / 图标层 / 悬停胶囊
+/// 必须共用同一个实例，保证画与点严格同源。
+#[derive(Debug, Clone, Copy)]
+pub struct MenuMetrics {
+    pub s: f32,
+    pub hero_h: f32,
+    pub rail_w: f32,
+    pub rail_pad: f32,
+    pub rail_top_gap: f32,
+    pub rail_row_h: f32,
+    pub rail_pill_w: f32,
+    pub cat_w: f32,
+    pub col_pad: f32,
+    pub list_pad_y: f32,
+    pub row_pad: f32,
+    pub row_gap: f32,
+    pub cat_row_h: f32,
+    pub tool_row_h: f32,
+    pub icon: f32,
+    pub cat_icon: f32,
+    pub cat_icon_gap: f32,
+    pub tool_icon: f32,
+    pub overlay_pad: f32,
+    pub theme_w: f32,
+    pub theme_row_h: f32,
+}
+
+impl MenuMetrics {
+    /// s 取自动缩放系数，只在低分辨率下缩小并夹在 [0.78, 1.0]：
+    /// 普通/高分屏保持原设计尺寸不变（不再放大把菜单撑变形），小窗口等比收紧。
+    pub fn new(raw_scale: f32) -> Self {
+        let s = raw_scale.clamp(0.78, 1.0);
+        let p = |v: f32| v * s;
+        Self {
+            s,
+            hero_h: p(MENU_HERO_H),
+            rail_w: p(MENU_RAIL_W),
+            rail_pad: p(MENU_RAIL_PAD),
+            rail_top_gap: p(MENU_RAIL_TOP_GAP),
+            rail_row_h: p(MENU_RAIL_ROW_H),
+            rail_pill_w: p(MENU_RAIL_PILL_W),
+            cat_w: p(MENU_CAT_W),
+            col_pad: p(MENU_COL_PAD),
+            list_pad_y: p(MENU_LIST_PAD_Y),
+            row_pad: p(MENU_ROW_PAD),
+            row_gap: p(MENU_ROW_GAP),
+            cat_row_h: p(MENU_CAT_ROW_H),
+            tool_row_h: p(MENU_TOOL_ROW_H),
+            icon: p(MENU_ICON),
+            cat_icon: p(MENU_CAT_ICON),
+            cat_icon_gap: p(MENU_CAT_ICON_GAP),
+            tool_icon: p(MENU_TOOL_ICON),
+            overlay_pad: p(MENU_OVERLAY_PAD),
+            theme_w: p(THEME_MENU_W),
+            theme_row_h: p(THEME_ROW_H),
+        }
+    }
+    /// 分类列与工具列共用的列宽：两列等宽，窄屏时一起收缩。
+    pub fn col_w(&self, view_w: f32) -> f32 {
+        let avail = view_w - self.overlay_pad - 32.0 * self.s - self.rail_w;
+        (avail * 0.5).clamp(self.cat_w * 0.80, self.cat_w)
+    }
+}
 
 /* 桌面右上角：合并后的常驻面板（硬件属性 + 快速换肤 + 署名）。
  * 纯桌面排版 —— **没有任何背景 / 边框 / 卡片**，只有「大图标 + 大号加粗标题」
@@ -270,3 +342,34 @@ pub const FALLBACK_H: f32 = 800.0;
 /* 客户区最小尺寸：低于这个值网格就没意义了，钳住避免算出 0 行 0 列 */
 pub const MIN_VIEW_W: f32 = 640.0;
 pub const MIN_VIEW_H: f32 = 480.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn taskbar_height_adapts_both_below_and_above_reference() {
+        assert!(bar_h_for(480.0) <= bar_h_for(600.0));
+        assert!(bar_h_for(600.0) < bar_h_for(768.0));
+        assert!(bar_h_for(768.0) < bar_h_for(1080.0));
+        assert_eq!(bar_h_for(1080.0), 44.0);
+        assert_eq!(bar_h_for(2160.0), 68.0);
+        assert!(bar_h_for(480.0) >= 30.0);
+    }
+
+    #[test]
+    fn menu_metrics_scale_and_stay_compact() {
+        let m = MenuMetrics::new(1.0);
+        let total = m.hero_h + 1.0 + m.list_pad_y * 2.0 + 8.0 * m.cat_row_h;
+        assert!(total <= 430.0, "8 类菜单基准高度应比旧版更低，实际 {total}");
+        // 低分辨率收紧但保留可读下限，高分屏保持原设计尺寸、不放大
+        let small = MenuMetrics::new(0.5);
+        assert!((small.cat_row_h / MENU_CAT_ROW_H - 0.78).abs() < 1e-4);
+        let big = MenuMetrics::new(4.0);
+        assert!((big.cat_row_h / MENU_CAT_ROW_H - 1.0).abs() < 1e-4);
+        // 窄屏列宽收缩后两列 + 轨道仍能放进视口
+        let narrow_w = 640.0;
+        let mw = small.col_w(narrow_w);
+        assert!(small.rail_w + 1.0 + mw * 2.0 + small.overlay_pad + 24.0 <= narrow_w);
+    }
+}
