@@ -1008,10 +1008,10 @@ fn build_desktop(app: &App) -> Element<'_, Message> {
         ci = end;
     }
 
-    // 上下内边距 = v_gap：与 desk_grid 的均匀分配一致，首行 / 行间 / 末行之后
-    // 间距全部等于 v_gap，不存在「底部图标到任务栏间距更大」的观感。
+    // 网格从左上角按固定格距铺开（外边距 pad_x/pad_y、格间距 v_gap 都来自
+    // layout::desk_grid），不再按图标数把行距拉伸到整屏，避免间距过大。
     container(cols)
-        .padding([grid.v_gap, DESK_PAD_X])
+        .padding([grid.pad_y, grid.pad_x])
         .width(Length::Fill)
         .height(Length::Fill)
         .style(|_| CtStyle { background: Some(C_DESK.into()), ..Default::default() })

@@ -40,7 +40,7 @@ ZYWindWinPEShell is a **single-file, fully self-drawn, config-externalized** alt
 ## Features
 
 - **Boot loading screen** — Lists every `Boot.ini` step and its real command lines in order, executes and ticks them one by one (pending / running / done / failed), with progress bar and failure summary.
-- **Self-drawn desktop** — Borderless fullscreen window with DPI awareness; 9 fixed vector-icon shortcuts in a column-first grid. Cell size, icon/typography scale and row/column counts adapt to resolution: 1080p+ stays one column with proportionally larger cells/icons, while lower resolutions split into two columns to avoid oversized gaps. Each icon's target exe is mapped by `Desktop.ini` index.
+- **Self-drawn desktop** — Borderless fullscreen window with DPI awareness; 9 fixed vector-icon shortcuts in a column-first grid. Cell size, icon/typography scale and grid rows/columns adapt to resolution; the grid lays out from the top-left at fixed cell pitch instead of stretching gaps: 900p+ stays one column with proportionally larger cells/icons, while lower resolutions wrap into two columns. Each icon's target exe is mapped by `Desktop.ini` index.
 - **Hardware panel (top-right)** — CPU model & cores, motherboard model / vendor / firmware / boot mode, RAM total & per-slot SMBIOS info, disk model / capacity / partition style / bus type; all via Win32 registry, SMBIOS and `DeviceIoControl` (no WMI). Includes 10-accent theme palette, credits, and a Breeze10 `Go →` entry.
 - **Taskbar** — Start button, running-window buttons with real extracted exe icons (click switch/minimize/restore, right-click close via `WM_CLOSE`); height adapts to logical screen height (1080 → 48px, 2160 → 72px, max 78px) and all metrics scale from it.
 - **Taskbar context menu** — Task Manager and Administrator Command Prompt.
@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-12,533 lines of Rust incl. `build.rs`; 27 unit tests.
+12,547 lines of Rust incl. `build.rs`; 27 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -195,10 +195,10 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
    ├─ tool_list.rs  (377)   # ZYWToolBox export: invocation & JSON parsing
    ├─ wifi.rs      (1275)   # wlanapi scan / connect / internet probe
    ├─ hw.rs         (543)   # CPU / board / RAM / disk via registry, SMBIOS, DeviceIoControl
-   ├─ theme.rs      (266)   # palette, 10 accents, layout constants, BarMetrics
+   ├─ theme.rs      (267)   # palette, 10 accents, layout constants, BarMetrics
    ├─ calendar.rs   (384)   # Gregorian / lunar / solar terms / festivals
    ├─ lunar_table.rs(228)   # lunar data table
-   ├─ layout.rs     (205)   # resolution-adaptive desktop icon grid layout
+   ├─ layout.rs     (218)   # resolution-adaptive desktop icon grid layout
    └─ fonts.rs       (72)   # embedded font registration
 ```
 
@@ -232,7 +232,7 @@ cargo test
 
 The release exe is about 35.5 MB (roughly 27 MB is the two embedded fonts).
 
-**27 unit tests**: `layout.rs` (3) — high-res single-column scaling, low-res two-column split, cell bounds & icon centering; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
+**27 unit tests**: `layout.rs` (3) — high-res single-column scaling, low-res two-column wrap, cell bounds & icon centering; `tools.rs` (8) — path tokenization, external cmd parsing, 7z command parsing, 7z round-trip extraction, Boot.ini action order, desktop table/template consistency; `wifi.rs` (5) — wlanapi struct layouts and zero-interface safety; `calendar.rs` (5) — civil/lunar/solar-term/grid calculations; `tool_list.rs` (4) — export JSON parsing; `icons.rs` (2) — category icon matching.
 
 ---
 
