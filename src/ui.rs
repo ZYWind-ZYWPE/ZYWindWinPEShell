@@ -132,8 +132,8 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
 
     /* ---- 行模型：(文本, 颜色, 加粗, 缩进)。顺序 = 步骤标题 → 该步命令 → 下一步 ---- */
     let mut lines: Vec<(String, Color, bool, bool)> = Vec::new();
-    // 每步的 (标题行下标, 当前执行中的命令行下标)；用于滚动时始终把当前步骤标题/命令留在视口内。
-    let mut step_meta: Vec<(usize, usize)> = Vec::new();
+    // 每步标题行下标：滚动时始终把当前步骤标题留在视口内（不随命令推进跳动）。
+    let mut step_heads: Vec<usize> = Vec::new();
     for (i, r) in app.boot_steps.iter().enumerate() {
         let head_color = match r.state {
             StepState::Pending => C_BOOT_DIM,
@@ -146,8 +146,7 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
         } else {
             format!("{}、{}", i + 1, r.name)
         };
-        let head_idx = lines.len();
-        let mut active_cmd = head_idx;
+        step_heads.push(lines.len());
         lines.push((head_txt, head_color, true, false));
         for (j, cmd) in r.cmds.iter().enumerate() {
             let st = cmd_state(r, j);
@@ -157,12 +156,8 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
                 StepState::Done => C_BOOT_TEXT,
                 StepState::Failed => C_BOOT_FAIL,
             };
-            if st == StepState::Running {
-                active_cmd = lines.len();
-            }
             lines.push((fit_cmd(cmd, BOOT_CMD_EM), color, false, true));
         }
-        step_meta.push((head_idx, active_cmd));
     }
 
     /* ---- 滚动显示：预览框尽量装下**全部**行（内容一行不丢、清晰可读），
@@ -188,9 +183,9 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
     let inner_h = box_h - 2.0 * pad;
     let n_visible = ((inner_h / line_h).floor() as usize).max(1);
     let tail_start = lines.len().saturating_sub(n_visible);
-    // 默认贴底显示；但若当前步骤的标题在贴底窗口之外（典型：低分辨率首屏，
-    // 第一步标题会被挤到视口上方），把视口上移把当前步骤标题露出来；
-    // 当前步骤命令很多、活动命令超出窗口时再跟随活动命令滚动。
+    // 默认贴底显示；但若当前步骤的标题在贴底窗口之外（低分辨率或失败行占位后
+    // 视口变矮时），把视口上移到该步骤标题，使其在整个步骤执行期间始终可见、
+    // 不会随命令行推进或失败行出现而时隐时现。
     let focus_step = app
         .boot_steps
         .iter()
@@ -198,19 +193,15 @@ pub fn boot_view(app: &App) -> Element<'_, Message> {
         .or_else(|| {
             app.boot_steps
                 .iter()
-                .position(|r| matches!(r.state, StepState::Done | StepState::Failed))
+                .rposition(|r| matches!(r.state, StepState::Done | StepState::Failed))
         })
         .unwrap_or(0);
     let mut start = tail_start;
-    if let Some(&(head_idx, active_cmd)) = step_meta.get(focus_step) {
+    if let Some(&head_idx) = step_heads.get(focus_step) {
         if head_idx < start {
             start = head_idx;
         }
-        if active_cmd >= start + n_visible {
-            start = active_cmd + 1 - n_visible;
-        }
     }
-    start = start.min(tail_start);
 
     let mut inner = column![].spacing(0.0).width(Length::Fill);
     for (txt, color, bold, indent) in lines.iter().skip(start).cloned() {

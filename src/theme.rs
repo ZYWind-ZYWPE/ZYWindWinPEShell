@@ -92,13 +92,13 @@ pub fn mix_white(c: Color, t: f32) -> Color {
  * 图标：Windows 48 logical 图标画布自带内边距，而本项目的矢量描边图标会画满整个方框，
  * 同尺寸会显得偏大；这里按用户反馈收紧到 40 logical，并用 ICON_TOP/GAP 把它居中在
  * Windows 原来的图标矩形中心，名称起点仍停在 51.33 logical。
- * 名称：按反馈定在 11 logical，行高 17；最多两行、每行约 6 个汉字，逐行独立居中。 */
+ * 名称：按反馈定在 11.5 logical，行高 18；最多两行、每行约 6 个汉字，逐行独立居中。 */
 pub const DESK_ICON: f32 = 40.0;          // 矢量图标实际绘制边长（略小于 Windows 48 画布）
 pub const DESK_ITEM_W: f32 = 76.0;        // 单格宽 / 水平节距（114 physical @150%）
 pub const DESK_ITEM_H: f32 = 296.0 / 3.0; // 单格高 / 垂直节距 98.67（148 physical @150%）
-pub const DESK_FONT: f32 = 11.0;          // 名称字号
-pub const DESK_LINE_H: f32 = 17.0;        // 名称行高
-pub const DESK_LABEL_H: f32 = 34.0;       // 名称占位（最多两行，超出裁掉）
+pub const DESK_FONT: f32 = 11.5;          // 名称字号
+pub const DESK_LINE_H: f32 = 18.0;        // 名称行高
+pub const DESK_LABEL_H: f32 = 36.0;       // 名称占位（最多两行，超出裁掉）
 pub const DESK_LABEL_CHARS: usize = 6;    // 每行最多字符数（10px 字号在 76 格宽内留两边余量）
 pub const DESK_LABEL_GAP: f32 = 6.0;      // 图标下沿到名称顶部的间隙（补足缩短的图标，名称仍从 51.33 开始）
 pub const DESK_ICON_TOP: f32 = 16.0 / 3.0;// 格顶到图标顶（让 40 图标中心仍在 25.33 logical）
@@ -107,12 +107,11 @@ pub const DESK_PAD_Y: f32 = 10.0 / 3.0;   // 桌面顶距（Windows 首项 y=5 p
 
 /* 任务栏：高度与格宽都是逻辑像素，iced 会按 DPI 折算，这里不再乘 scale。
  * 高度不是固定值 —— 见下方 bar_h_for()：按**逻辑屏高**实时算。
- * 1080 逻辑高（含 4K@200%）为 40px；4K@100%（2160 逻辑高）拉到 64px，
- * 避免高分屏上过细，同时保持比之前 48px 基准更轻薄的观感。 */
-pub const BAR_H: f32 = 40.0;          // 任务栏基准高（1080 逻辑高下的值）
+ * 按反馈把整条高度曲线放大 1.5 倍：1080 逻辑高 60px，4K@100%（2160）96px。 */
+pub const BAR_H: f32 = 60.0;          // 任务栏基准高（1080 逻辑高下的值）
 pub const BAR_H_REF: f32 = 1080.0;    // 基准屏高
-pub const BAR_H_GAIN: f32 = 24.0;     // 屏高每超出基准 1 倍，任务栏加多少
-pub const BAR_H_MAX: f32 = 64.0;      // 上限（再大就成「厚边」了）
+pub const BAR_H_GAIN: f32 = 36.0;     // 屏高每超出基准 1 倍，任务栏加多少（原 24 × 1.5）
+pub const BAR_H_MAX: f32 = 96.0;      // 上限（原 64 × 1.5）
 /* 「设计基准高」：托盘各格宽、图标边长、字号都是按 40px 栏高画的。
  * BarMetrics 的 k 用 h / BAR_DESIGN_H，栏变高/变矮时内容等比跟随。 */
 pub const BAR_DESIGN_H: f32 = 40.0;
