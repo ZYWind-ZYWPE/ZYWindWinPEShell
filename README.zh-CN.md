@@ -39,7 +39,7 @@ ZYWindWinPEShell 是一套**单文件、全自绘、配置外置**的替代方�
 
 ## 功能
 
-- **启动加载界面**：按 `Boot.ini` 顺序列出全部步骤与真实命令行，逐条执行、逐条打勾（未开始 / 进行中 / 完成 / 失败），带进度条与失败汇总；任意分辨率下滚动自动保持当前步骤标题与正在执行的命令行可见。
+- **启动加载界面**：深灰单步视图，只显示当前正在执行的步骤标题（完成时显示绿色对勾），标题下方固定一行高度横向循环滚动当前命令（短命令完整显示），底部显示版权信息；任意分辨率下自适应缩放。
 - **自绘桌面**：无边框全屏窗口 + DPI 感知；左侧 9 个固定矢量桌面图标，采用 Windows 实测网格（逻辑格子节距 76×98.67 px、矢量图标 40 px、名称 11.5 px 且最多两行均分并逐行居中）。网格按列优先从上往下填充：先把当前列尽量填满，确实放不下才换下一列；临近一整行放不下时纵向节距会在 94–98.67 逻辑像素内轻微压缩，避免下方还有空隙就提前排到第二列。每个图标启动的程序由 `Desktop.ini` 序号关联。
 - **硬件面板（右上角）**：处理器型号与核心数、主板型号 / 厂商 / 固件 / 启动方式、内存总量与每条插槽 SMBIOS 信息、硬盘型号 / 容量 / 分区表 / 类别；全部走 Win32 注册表、SMBIOS、`DeviceIoControl`（不用 WMI）。含 10 套强调色板、署名与 Breeze10 `Go →` 入口。
 - **任务栏**：开始按钮 + 运行中程序按钮（提取真实 exe 图标，左键切换 / 最小化 / 置前，右键 `WM_CLOSE` 关闭）；高度在 480–1440 逻辑屏高范围内保持正常 44px（低分辨率不再缩小），4K 逻辑屏高（2160）平滑增到 52px，格子与图标等比派生。
@@ -175,7 +175,7 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 
 ## 源码结构
 
-共 12,894 行 Rust（含 `build.rs`），33 个单元测试。
+共 12,847 行 Rust（含 `build.rs`），33 个单元测试。
 
 ```
 ├─ Cargo.toml / Cargo.lock        # 依赖与发布档（静态 CRT 见 .cargo/config.toml）
@@ -187,18 +187,19 @@ PE 根推导顺序：`ZYW_PE_ROOT` → exe 所在目录或上级中含 `Auto` / 
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf（不入库，见 res/font/README.md）
 └─ src/
-   ├─ main.rs      (1291)   # 入口、App 状态、Message/update、订阅、窗口设置、调试窗口尺寸
-   ├─ ui.rs        (3273)   # 加载界面 / 桌面 / 任务栏 / 开始菜单 / 浮层
+   ├─ main.rs      (1323)   # 入口、App 状态、Message/update、订阅、窗口设置、调试窗口尺寸
+   ├─ boot.rs       (247)   # 启动加载界面（单步标题 / 滚动命令 / 版权）
+   ├─ ui.rs        (2975)   # 桌面 / 任务栏 / 开始菜单 / 浮层
    ├─ icons.rs      (797)   # 矢量图标库（24×24 描边风格，canvas 路径）
    ├─ sys.rs       (2459)   # 路径、进程、音量、网络、输入法、窗口枚举、COM、日志、电源
    ├─ tools.rs     (1394)   # Boot.ini / Desktop.ini 解析、动作、外置接口、7z 解压
    ├─ tool_list.rs  (376)   # ZYWToolBox export: 调用与 JSON 解析
    ├─ wifi.rs      (1274)   # wlanapi 扫描 / 连接 / 因特网探测
    ├─ hw.rs         (542)   # 注册表 + SMBIOS + DeviceIoControl 硬件探测
-   ├─ theme.rs      (375)   # 配色、10 套强调色、布局常量、BarMetrics、MenuMetrics
+   ├─ theme.rs      (377)   # 配色、10 套强调色、布局常量、BarMetrics、MenuMetrics
    ├─ calendar.rs   (383)   # 公历 / 农历 / 节气 / 节日计算
    ├─ lunar_table.rs(227)   # 农历数据表
-   ├─ layout.rs     (255)   # Windows 实测桌面网格布局与名称拆行
+   ├─ layout.rs     (289)   # Windows 实测桌面网格布局与名称拆行
    └─ fonts.rs       (71)   # 内嵌字体注册
 ```
 

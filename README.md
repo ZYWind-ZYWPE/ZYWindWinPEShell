@@ -39,7 +39,7 @@ ZYWindWinPEShell is a **single-file, fully self-drawn, config-externalized** alt
 
 ## Features
 
-- **Boot loading screen** — Lists every `Boot.ini` step and its real command lines in order, executes and ticks them one by one (pending / running / done / failed), with progress bar and failure summary; the viewport scrolls to keep the current step heading and running command visible on any resolution.
+- **Boot loading screen** — Deep-gray single-step view: shows only the current executing step title (with a green check when done), one fixed line below it that scrolls long commands horizontally (short commands display in full), and a bottom copyright line; scales cleanly across resolutions.
 - **Self-drawn desktop** — Borderless fullscreen window with DPI awareness; 9 fixed vector-icon shortcuts on a Windows-metric desktop grid (76×98.67 px logical cell pitch, 40 px vector icons, 11.5 px labels with balanced two-line centered wrapping). The grid flows top-to-bottom column-first like Explorer: each column is filled as far as vertical space allows before wrapping to the next column (vertical pitch may compress slightly from 98.67 to no less than 94 logical px when that avoids an early wrap); the last column uses the remaining icons. Each icon's target exe is mapped by `Desktop.ini` index.
 - **Hardware panel (top-right)** — CPU model & cores, motherboard model / vendor / firmware / boot mode, RAM total & per-slot SMBIOS info, disk model / capacity / partition style / bus type; all via Win32 registry, SMBIOS and `DeviceIoControl` (no WMI). Includes 10-accent theme palette, credits, and a Breeze10 `Go →` entry.
 - **Taskbar** — Start button, running-window buttons with real extracted exe icons (click switch/minimize/restore, right-click close via `WM_CLOSE`); height stays at a normal 44px across 480–1440 logical heights (never shrinks on low-resolution screens) and grows smoothly to 52px for 4K logical heights (2160); all metrics scale from it.
@@ -175,7 +175,7 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 
 ## Source Layout
 
-12,894 lines of Rust incl. `build.rs`; 33 unit tests.
+12,847 lines of Rust incl. `build.rs`; 33 unit tests.
 
 ```
 ├─ Cargo.toml / Cargo.lock        # deps & release profile (static CRT via .cargo/config.toml)
@@ -187,18 +187,19 @@ Logs: `<exe dir>\ZYWBoot.log` (runtime `INFO/WARN/ERROR` flow); `X:\ZYWCore_Star
 ├─ res/                           # app.rc / app.ico / app.manifest / logo_128.rgba / wordmark.rgba
 │  └─ font/                       # zhw.ttf + zhw_bold.ttf (NOT in repo, see res/font/README.md)
 └─ src/
-   ├─ main.rs      (1291)   # entry, App state, Message/update, subscriptions, window setup, debug window size
-   ├─ ui.rs        (3273)   # loading screen, desktop, taskbar, Start menu, popups
+   ├─ main.rs      (1323)   # entry, App state, Message/update, subscriptions, window setup, debug window size
+   ├─ boot.rs       (247)   # boot loading screen (single-step title, scrolling command, copyright)
+   ├─ ui.rs        (2975)   # desktop, taskbar, Start menu, popups
    ├─ icons.rs      (797)   # vector icon library (24×24 stroke style, canvas paths)
    ├─ sys.rs       (2459)   # paths, processes, volume, network, IME, window enum, COM, logs, power
    ├─ tools.rs     (1394)   # Boot.ini / Desktop.ini parsing, actions, external interfaces, 7z
    ├─ tool_list.rs  (376)   # ZYWToolBox export: invocation & JSON parsing
    ├─ wifi.rs      (1274)   # wlanapi scan / connect / internet probe
    ├─ hw.rs         (542)   # CPU / board / RAM / disk via registry, SMBIOS, DeviceIoControl
-   ├─ theme.rs      (375)   # palette, 10 accents, layout constants, BarMetrics, MenuMetrics
+   ├─ theme.rs      (377)   # palette, 10 accents, layout constants, BarMetrics, MenuMetrics
    ├─ calendar.rs   (383)   # Gregorian / lunar / solar terms / festivals
    ├─ lunar_table.rs(227)   # lunar data table
-   ├─ layout.rs     (255)   # Windows-metric desktop grid layout & label line split
+   ├─ layout.rs     (289)   # Windows-metric desktop grid layout & label line split
    └─ fonts.rs       (71)   # embedded font registration
 ```
 

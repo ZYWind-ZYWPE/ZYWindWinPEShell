@@ -11,6 +11,7 @@
 
 #![windows_subsystem = "windows"]
 
+mod boot;
 mod fonts;
 mod hw;
 mod icons;
@@ -98,6 +99,8 @@ pub struct App {
     /// 加载步骤列表（显示名 + 状态 + 本步真实命令行），加载界面按此渲染
     /// 「正在执行 / 等待执行」两个命令框（内容全部来自 Boot.ini，无占位文案）
     pub boot_steps: Vec<tools::BootStepUi>,
+    /// 启动界面命令行横向滚动累计时间（秒）；切换命令时归零
+    pub boot_scroll_t: f32,
     pub start_open: bool,
     pub theme_menu_open: bool,
     /// 输入法列表浮层（托盘语言格点击展开）
@@ -226,6 +229,7 @@ impl Default for App {
                     done: 0,
                 })
                 .collect(),
+            boot_scroll_t: 0.0,
             start_open: false,
             theme_menu_open: false,
             ime_open: false,
@@ -445,10 +449,14 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
                         BootMsg::Step(idx, st) => {
                             if let Some(row) = app.boot_steps.get_mut(idx) {
                                 row.state = st;
+                                app.boot_scroll_t = 0.0;
                             }
                         }
                         BootMsg::Cmd(idx, n) => {
                             if let Some(row) = app.boot_steps.get_mut(idx) {
+                                if row.done != n {
+                                    app.boot_scroll_t = 0.0;
+                                }
                                 row.done = n;
                             }
                         }
@@ -868,6 +876,11 @@ fn update(app: &mut App, msg: Message) -> Task<Message> {
             app.rail_anim_last = Some(now);
             let dt = now.duration_since(last).as_secs_f32().clamp(0.0, 0.05);
 
+            // 启动界面：命令行横向滚动时钟
+            if app.phase == Phase::Boot {
+                app.boot_scroll_t += dt;
+            }
+
             // 左列图标悬停胶囊：展开 160ms / 收起 130ms
             let target = if app.rail_hover.is_some() { 1.0 } else { 0.0 };
             let speed = if target > app.rail_anim_p { 1.0 / 0.16 } else { 1.0 / 0.13 };
@@ -1128,8 +1141,10 @@ fn subscription(app: &App) -> iced::Subscription<Message> {
         iced::time::every(Duration::from_millis(200)).map(|_| Message::Tick),
         resize,
     ];
-    // 开始菜单打开期间（滑入/滑出、二级菜单、胶囊、Logo 呼吸）保持 60fps 动画帧
-    if app.start_open
+    // 开始菜单打开期间（滑入/滑出、二级菜单、胶囊、Logo 呼吸）或启动界面
+    // （单行命令横向滚动）保持 60fps 动画帧
+    if app.phase == Phase::Boot
+        || app.start_open
         || app.start_anim_p > 0.0
         || app.tool_anim_p > 0.0
         || app.tool_anim_cat.is_some()
